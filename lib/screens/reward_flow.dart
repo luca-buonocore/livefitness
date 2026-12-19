@@ -6,6 +6,8 @@ import '../art/bruno.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../core/theme.dart';
+import '../services/sounds.dart';
+import '../services/widget_sync.dart';
 import '../state/app_model.dart';
 
 /// The reward, like Duolingo: one screen at a time, only "Continua".
@@ -51,6 +53,7 @@ class _RewardFlowState extends State<RewardFlow> {
       RewardStep.chest => _ChestScreen(m: m),
       RewardStep.mile => _MileScreen(m: m),
       RewardStep.name => _NameScreen(controller: _name, onChanged: () => setState(() {})),
+      RewardStep.widget => _WidgetScreen(m: m),
     };
 
     return Material(
@@ -96,21 +99,30 @@ mixin _Staged<T extends StatefulWidget> on State<T>, SingleTickerProviderStateMi
   late final AnimationController ctl;
   Duration get duration;
 
+  /// Sounds at fractions of the animation.
+  List<(double, VoidCallback)> get cues => const [];
+  int _cue = 0;
+
   @override
   void initState() {
     super.initState();
     ctl = AnimationController(vsync: this, duration: duration);
+    final cs = cues;
+    if (cs.isNotEmpty) {
+      ctl.addListener(() {
+        while (_cue < cs.length && ctl.value >= cs[_cue].$1) {
+          cs[_cue].$2();
+          _cue++;
+        }
+      });
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (ctl.status == AnimationStatus.dismissed) {
-      if (motionOff(context)) {
-        ctl.value = 1;
-      } else {
-        ctl.forward();
-      }
+      ctl.forward();
     }
   }
 
@@ -138,6 +150,9 @@ class _DayScreen extends StatefulWidget {
 class _DayScreenState extends State<_DayScreen> with SingleTickerProviderStateMixin, _Staged {
   @override
   Duration get duration => const Duration(milliseconds: 1100);
+
+  @override
+  List<(double, VoidCallback)> get cues => [(0.05, Sounds.instance.slam)];
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +220,10 @@ class _CoinsScreen extends StatefulWidget {
 class _CoinsScreenState extends State<_CoinsScreen> with SingleTickerProviderStateMixin, _Staged {
   @override
   Duration get duration => const Duration(milliseconds: 2700);
+
+  @override
+  List<(double, VoidCallback)> get cues =>
+      [(0.3, Sounds.instance.slam), (0.55, Sounds.instance.coins), (0.8, Sounds.instance.coins)];
 
   @override
   Widget build(BuildContext context) {
@@ -362,10 +381,7 @@ class _ChestScreenState extends State<_ChestScreen> with TickerProviderStateMixi
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (motionOff(context)) {
-      shake.stop();
-      pop.value = 1;
-    } else if (!widget.m.chestDone && !shake.isAnimating) {
+    if (!widget.m.chestDone && !shake.isAnimating) {
       shake.repeat();
     }
   }
@@ -376,7 +392,8 @@ class _ChestScreenState extends State<_ChestScreen> with TickerProviderStateMixi
     if (widget.m.chestDone) {
       shake.stop();
       if (pop.status == AnimationStatus.dismissed) {
-        motionOff(context) ? pop.value = 1 : pop.forward();
+        Sounds.instance.chest();
+        pop.forward();
       }
     }
   }
@@ -391,7 +408,7 @@ class _ChestScreenState extends State<_ChestScreen> with TickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final m = widget.m;
-    if (m.chestDone && pop.status == AnimationStatus.dismissed) pop.value = motionOff(context) ? 1 : 0;
+    if (m.chestDone && pop.status == AnimationStatus.dismissed) pop.value = 0;
     final g = m.chestGot;
     final text = !m.chestDone
         ? 'Toccalo per aprirlo.'
@@ -469,6 +486,9 @@ class _MileScreenState extends State<_MileScreen> with SingleTickerProviderState
   Duration get duration => const Duration(milliseconds: 900);
 
   @override
+  List<(double, VoidCallback)> get cues => [(0.0, Sounds.instance.fanfare)];
+
+  @override
   Widget build(BuildContext context) {
     final m = widget.m, d = m.rewardDay;
     final w = wonderUnlockedOn(d);
@@ -527,6 +547,61 @@ class _MileScreenState extends State<_MileScreen> with SingleTickerProviderState
           ]),
         );
       },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Widget invite, like Duolingo: right after a good moment
+// ---------------------------------------------------------------------------
+
+class _WidgetScreen extends StatefulWidget {
+  const _WidgetScreen({required this.m});
+  final AppModel m;
+  @override
+  State<_WidgetScreen> createState() => _WidgetScreenState();
+}
+
+class _WidgetScreenState extends State<_WidgetScreen> {
+  bool asked = false;
+
+  Future<void> _add() async {
+    final ok = await WidgetSync.requestPin();
+    if (!mounted) return;
+    setState(() => asked = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.m.rewardDay;
+    final android = Theme.of(context).platform == TargetPlatform.android;
+    return SingleChildScrollView(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SizedBox(height: 10),
+        const Center(child: Bruno(pose: BrunoPose.felice, size: 150)),
+        const SizedBox(height: 18),
+        const Text('Bruno sulla schermata Home', style: LF.title28),
+        const Barra(top: 12),
+        const SizedBox(height: 14),
+        Text(
+          'Con il widget vedi il numero, $d, e quanto manca a oggi senza aprire l’app. '
+          'Chi lo tiene sulla Home salta meno giorni.',
+          style: LF.body15,
+        ),
+        const SizedBox(height: 18),
+        if (android)
+          asked
+              ? const Text('Fatto. Se il telefono chiede conferma, tocca Aggiungi.', style: LF.note13)
+              : FilledButton.tonal(onPressed: _add, child: const Text('Aggiungi il widget'))
+        else
+          const Text(
+            '1. Tieni premuto su uno spazio vuoto della Home.\n'
+            '2. Tocca Modifica, poi Aggiungi widget.\n'
+            '3. Cerca LiveFitness e scegli la misura.\n\n'
+            'Sulla schermata di blocco: tieni premuto, Personalizza, poi tocca lo spazio sotto l’ora.',
+            style: LF.body15,
+          ),
+      ]),
     );
   }
 }

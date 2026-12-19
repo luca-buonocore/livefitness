@@ -5,7 +5,6 @@ import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../core/theme.dart';
 import '../state/app_model.dart';
-import 'debug_panel.dart';
 import 'island_screen.dart';
 
 class TodayScreen extends StatelessWidget {
@@ -28,14 +27,10 @@ class TodayScreen extends StatelessWidget {
           children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
-                child: GestureDetector(
-                  // hidden gesture: long press on the title opens the debug panel
-                  onLongPress: () => showDebugPanel(context),
-                  child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Oggi', style: LF.title34),
-                    Barra(),
-                  ]),
-                ),
+                child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Oggi', style: LF.title34),
+                  Barra(),
+                ]),
               ),
               _PlatesChip(plates: m.plates),
             ]),

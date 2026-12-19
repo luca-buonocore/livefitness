@@ -6,14 +6,14 @@ library;
 // Active day
 // ---------------------------------------------------------------------------
 
-const int stepsGoal = 5000; // more than 5.000 steps
+const int stepsGoal = 7000; // 7.000 steps
 const int gymGoalMin = 40; // 40 minutes in any gym
 const int bikeGoalMin = 20; // 20 minutes on a bike above 12 km/h
 const double bikeMinSpeedKmh = 12;
 
 /// One of the three is enough, and they are all worth the same.
 bool isActiveDay({required int steps, required int gymMin, required int bikeMin}) =>
-    steps > stepsGoal || gymMin >= gymGoalMin || bikeMin >= bikeGoalMin;
+    steps >= stepsGoal || gymMin >= gymGoalMin || bikeMin >= bikeGoalMin;
 
 /// Progress towards the day, 0..1, the best of the three.
 double dayProgress({required int steps, required int gymMin, required int bikeMin}) {

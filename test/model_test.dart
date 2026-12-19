@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livefitness/core/activity.dart';
 import 'package:livefitness/core/economy.dart';
 import 'package:livefitness/state/app_model.dart';
 
@@ -6,12 +7,14 @@ void main() {
   test('giornata rilevata: flusso della ricompensa al giorno 10', () {
     final m = AppModel.memory()..preset(9);
     expect(m.totalDays, 9);
-    m.addSteps(3000);
+    addSteps(m, 4000);
     expect(m.inReward, isFalse);
-    m.addSteps(3000); // 6.000 > 5.000
+    addSteps(m, 2999); // 6.999: ancora no
+    expect(m.inReward, isFalse);
+    addSteps(m, 1); // 7.000
     expect(m.todayCounted, isTrue);
     expect(m.totalDays, 10);
-    expect(m.reward, [RewardStep.day, RewardStep.coins, RewardStep.mile, RewardStep.name]);
+    expect(m.reward, [RewardStep.day, RewardStep.coins, RewardStep.mile, RewardStep.name, RewardStep.widget]);
     expect(m.rewardEarned, 20); // serie 10, ×2
     expect(m.plates, 26 + 20);
     m.rewardNext(); // -> coins
@@ -19,17 +22,20 @@ void main() {
     expect(m.plates, 26 + 20 + 50);
     m.rewardNext(); // -> name
     expect(m.rewardNext(name: '   '), isFalse, reason: 'nome vuoto non va avanti');
-    expect(m.rewardNext(name: 'Kettle Bay'), isTrue);
+    expect(m.rewardNext(name: 'Kettle Bay'), isFalse); // -> widget
     expect(m.islandName, 'Kettle Bay');
+    expect(m.rewardNext(), isTrue);
+    expect(m.widgetInvites, 1);
     expect(m.openShopOnIsland, isTrue, reason: '96 piastre bastano per la torre (60)');
     // more activity the same day does not count twice
-    m.gym40();
+    gym40(m);
     expect(m.totalDays, 10);
   });
 
   test('forziere al giorno 15, apertura con seme fisso', () {
     final m = AppModel.memory()..preset(14);
-    m.bike20();
+    m.setWidgetAdded(true);
+    bike20(m);
     expect(m.reward, [RewardStep.day, RewardStep.coins, RewardStep.chest]);
     m.rewardNext();
     m.rewardNext();
@@ -38,6 +44,17 @@ void main() {
     expect(m.chestGot, chestRoll(15));
     expect(m.plates, before + chestRoll(15).plates);
     expect(m.rewardNext(), isTrue);
+  });
+
+  test('invito al widget: subito dopo il primo giorno, poi solo ai traguardi, al massimo 3 volte', () {
+    final m = AppModel.memory()..preset(0);
+    gym40(m);
+    expect(m.reward.last, RewardStep.widget);
+    while (!m.rewardNext()) {}
+    expect(m.widgetInvites, 1);
+    m.syncClock(now: m.clock().add(const Duration(days: 1)), readingFor: (_) => null);
+    gym40(m);
+    expect(m.reward.contains(RewardStep.widget), isFalse, reason: 'giorno 2 non è un traguardo');
   });
 
   test('salta un giorno: congelamento, poi discesa di gradino, numero fermo', () {
@@ -63,7 +80,7 @@ void main() {
     expect(m.hidden, isTrue);
     expect(m.totalDays, 9);
     expect(m.bruno.mood, Mood.nascosta);
-    m.gym40();
+    gym40(m);
     expect(m.hidden, isFalse);
     expect(m.totalDays, 10);
   });
@@ -106,3 +123,7 @@ void main() {
     expect(m.nudgeDaysLeft(id), 0);
   });
 }
+
+void addSteps(AppModel m, int n) => m.applyReading(DayReading(m.todayKey, steps: m.steps + n));
+void gym40(AppModel m) => m.applyReading(DayReading(m.todayKey, gymMin: 40));
+void bike20(AppModel m) => m.applyReading(DayReading(m.todayKey, bikeMin: 20));

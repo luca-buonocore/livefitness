@@ -4,8 +4,8 @@ import 'package:livefitness/core/economy.dart';
 void main() {
   group('giornata attiva', () {
     test('basta una delle tre, e valgono uguale', () {
-      expect(isActiveDay(steps: 5000, gymMin: 0, bikeMin: 0), isFalse, reason: 'serve più di 5.000');
-      expect(isActiveDay(steps: 5001, gymMin: 0, bikeMin: 0), isTrue);
+      expect(isActiveDay(steps: 6999, gymMin: 0, bikeMin: 0), isFalse, reason: 'servono 7.000 passi');
+      expect(isActiveDay(steps: 7000, gymMin: 0, bikeMin: 0), isTrue);
       expect(isActiveDay(steps: 0, gymMin: 39, bikeMin: 0), isFalse);
       expect(isActiveDay(steps: 0, gymMin: 40, bikeMin: 0), isTrue);
       expect(isActiveDay(steps: 0, gymMin: 0, bikeMin: 19), isFalse);

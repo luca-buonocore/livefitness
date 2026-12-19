@@ -1,0 +1,293 @@
+/// Turns raw sensor readings into the three numbers of the day: steps,
+/// minutes in a gym, minutes on a bike. Pure Dart, no plugins, so it runs
+/// in the background isolate too and is covered by test/activity_test.dart.
+library;
+
+import 'dart:math' as math;
+
+import 'economy.dart';
+
+/// Calendar key of a local day, e.g. 2026-12-19.
+String dayKey(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+
+/// Whole local days from [a] to [b] (both reduced to midnight).
+int daysBetween(DateTime a, DateTime b) =>
+    DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
+// ---------------------------------------------------------------------------
+// The reading of one day, as the trackers write it
+// ---------------------------------------------------------------------------
+
+class DayReading {
+  DayReading(this.day, {this.steps = 0, this.gymMin = 0, this.bikeMin = 0, this.notifiedDone = false});
+
+  final String day;
+  int steps;
+  int gymMin;
+  int bikeMin;
+
+  /// The "giornata fatta" notification already went out for this day.
+  bool notifiedDone;
+
+  bool get active => isActiveDay(steps: steps, gymMin: gymMin, bikeMin: bikeMin);
+
+  /// Readings only grow during a day: keep the best of the two.
+  void mergeFrom(DayReading o) {
+    if (o.day != day) return;
+    steps = math.max(steps, o.steps);
+    gymMin = math.max(gymMin, o.gymMin);
+    bikeMin = math.max(bikeMin, o.bikeMin);
+    notifiedDone = notifiedDone || o.notifiedDone;
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'day': day, 'steps': steps, 'gym': gymMin, 'bike': bikeMin, 'nd': notifiedDone};
+
+  factory DayReading.fromJson(Map<String, dynamic> j) => DayReading(j['day'] as String,
+      steps: (j['steps'] as num?)?.toInt() ?? 0,
+      gymMin: (j['gym'] as num?)?.toInt() ?? 0,
+      bikeMin: (j['bike'] as num?)?.toInt() ?? 0,
+      notifiedDone: j['nd'] as bool? ?? false);
+}
+
+// ---------------------------------------------------------------------------
+// Steps from a cumulative counter (Android step sensor counts since boot)
+// ---------------------------------------------------------------------------
+
+/// Keeps a baseline per day so a counter that only grows (and restarts at
+/// reboot) becomes "steps today".
+class StepCounterBaseline {
+  StepCounterBaseline({this.day = '', this.base = 0, this.last = 0, this.carried = 0});
+
+  String day;
+  int base;
+  int last;
+
+  /// Steps counted today before a reboot reset the counter.
+  int carried;
+
+  int update(DateTime now, int counter) {
+    final k = dayKey(now);
+    if (k != day) {
+      day = k;
+      base = counter;
+      carried = 0;
+    } else if (counter < last) {
+      // reboot: the counter started again from zero
+      carried += last - base;
+      base = 0;
+    }
+    last = counter;
+    return carried + (counter - base);
+  }
+
+  Map<String, dynamic> toJson() => {'day': day, 'base': base, 'last': last, 'carried': carried};
+  factory StepCounterBaseline.fromJson(Map<String, dynamic> j) => StepCounterBaseline(
+      day: j['day'] as String? ?? '',
+      base: (j['base'] as num?)?.toInt() ?? 0,
+      last: (j['last'] as num?)?.toInt() ?? 0,
+      carried: (j['carried'] as num?)?.toInt() ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Gyms
+// ---------------------------------------------------------------------------
+
+class Gym {
+  const Gym(this.id, this.name, this.lat, this.lon, {this.radius = 60});
+  final String id;
+  final String name;
+  final double lat, lon;
+
+  /// Metres from the centre that still count as "inside".
+  final double radius;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'lat': lat, 'lon': lon, 'r': radius};
+  factory Gym.fromJson(Map<String, dynamic> j) => Gym(j['id'] as String, j['name'] as String? ?? '',
+      (j['lat'] as num).toDouble(), (j['lon'] as num).toDouble(),
+      radius: (j['r'] as num?)?.toDouble() ?? 60);
+}
+
+/// Distance in metres between two points (haversine).
+double distanceM(double lat1, double lon1, double lat2, double lon2) {
+  const r = 6371000.0;
+  final p1 = lat1 * math.pi / 180, p2 = lat2 * math.pi / 180;
+  final dp = (lat2 - lat1) * math.pi / 180, dl = (lon2 - lon1) * math.pi / 180;
+  final a = math.sin(dp / 2) * math.sin(dp / 2) + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) * math.sin(dl / 2);
+  return 2 * r * math.asin(math.sqrt(a));
+}
+
+Gym? gymAt(double lat, double lon, double accuracyM, Iterable<Gym> gyms) {
+  Gym? best;
+  var bestD = double.infinity;
+  for (final g in gyms) {
+    final d = distanceM(lat, lon, g.lat, g.lon);
+    // a poor fix may still be inside: allow part of its error
+    if (d <= g.radius + math.min(accuracyM, 50) * .5 && d < bestD) {
+      best = g;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+enum GymEvent { none, entered, left }
+
+/// Measures one visit at a time. The day's gym minutes are the longest
+/// visit, because 40 minutes means 40 minutes in the same gym.
+class GymTracker {
+  GymTracker({this.day = ''});
+
+  /// A gap between fixes longer than this is not counted as time inside.
+  static const maxGap = Duration(minutes: 6);
+
+  /// Outside for this long ends the visit (GPS drifts indoors).
+  static const leaveAfter = Duration(minutes: 5);
+
+  String day;
+  String? gymId;
+  String gymName = '';
+  DateTime? lastInside;
+  DateTime? lastFix;
+  int visitSec = 0;
+  int bestSec = 0;
+
+  int get minutes => bestSec ~/ 60;
+  int get visitMinutes => visitSec ~/ 60;
+  bool get inside => gymId != null;
+
+  GymEvent onFix(DateTime t, Gym? here) {
+    final k = dayKey(t);
+    if (k != day) {
+      day = k;
+      bestSec = 0;
+      visitSec = 0;
+      if (gymId != null) lastInside = t; // a visit across midnight starts again from 0
+    }
+    var ev = GymEvent.none;
+    if (here != null) {
+      if (gymId != here.id) {
+        gymId = here.id;
+        gymName = here.name;
+        visitSec = 0;
+        lastInside = t;
+        ev = GymEvent.entered;
+      } else if (lastInside != null) {
+        final gap = t.difference(lastInside!);
+        if (gap > Duration.zero && gap <= maxGap) visitSec += gap.inSeconds;
+        lastInside = t;
+      }
+      bestSec = math.max(bestSec, visitSec);
+    } else if (gymId != null && lastInside != null && t.difference(lastInside!) >= leaveAfter) {
+      gymId = null;
+      visitSec = 0;
+      ev = GymEvent.left;
+    }
+    lastFix = t;
+    return ev;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'day': day,
+        'gym': gymId,
+        'name': gymName,
+        'in': lastInside?.toIso8601String(),
+        'visit': visitSec,
+        'best': bestSec,
+      };
+
+  factory GymTracker.fromJson(Map<String, dynamic> j) {
+    final g = GymTracker(day: j['day'] as String? ?? '');
+    g.gymId = j['gym'] as String?;
+    g.gymName = j['name'] as String? ?? '';
+    final s = j['in'] as String?;
+    g.lastInside = s == null ? null : DateTime.tryParse(s);
+    g.visitSec = (j['visit'] as num?)?.toInt() ?? 0;
+    g.bestSec = (j['best'] as num?)?.toInt() ?? 0;
+    return g;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bike
+// ---------------------------------------------------------------------------
+
+/// What the phone thinks the user is doing.
+enum Motion { unknown, still, walking, running, cycling, vehicle }
+
+/// Sums the minutes above 12 km/h on a bike, across all rides of the day.
+class BikeTracker {
+  BikeTracker({this.day = ''});
+
+  static const minSpeed = bikeMinSpeedKmh / 3.6; // m/s
+  static const maxSpeed = 45 / 3.6; // faster than this is a car or a train
+  static const maxGap = Duration(minutes: 2);
+
+  String day;
+  int sec = 0;
+  DateTime? lastFast;
+
+  int get minutes => sec ~/ 60;
+
+  /// [speed] in m/s from the GPS fix. [motion] from activity recognition;
+  /// when it is unknown, speed alone decides.
+  void onFix(DateTime t, double speed, Motion motion) {
+    final k = dayKey(t);
+    if (k != day) {
+      day = k;
+      sec = 0;
+      lastFast = null;
+    }
+    final onBike = motion == Motion.cycling || motion == Motion.unknown;
+    final fast = onBike && speed >= minSpeed && speed <= maxSpeed;
+    if (!fast) {
+      lastFast = null;
+      return;
+    }
+    if (lastFast != null) {
+      final gap = t.difference(lastFast!);
+      if (gap > Duration.zero && gap <= maxGap) sec += gap.inSeconds;
+    }
+    lastFast = t;
+  }
+
+  Map<String, dynamic> toJson() => {'day': day, 'sec': sec, 'fast': lastFast?.toIso8601String()};
+  factory BikeTracker.fromJson(Map<String, dynamic> j) {
+    final b = BikeTracker(day: j['day'] as String? ?? '');
+    b.sec = (j['sec'] as num?)?.toInt() ?? 0;
+    final s = j['fast'] as String?;
+    b.lastFast = s == null ? null : DateTime.tryParse(s);
+    return b;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gyms from OpenStreetMap
+// ---------------------------------------------------------------------------
+
+/// Overpass QL for gyms within [radiusM] metres.
+String overpassQuery(double lat, double lon, {int radiusM = 1500}) => '[out:json][timeout:20];('
+    'nwr["leisure"="fitness_centre"](around:$radiusM,$lat,$lon);'
+    'nwr["leisure"="sports_centre"]["sport"~"fitness|crossfit|weightlifting"](around:$radiusM,$lat,$lon);'
+    'nwr["amenity"="gym"](around:$radiusM,$lat,$lon);'
+    ');out center tags;';
+
+/// Parses an Overpass JSON answer into gyms. Ways and relations come with
+/// a centre; their size is not known, so they get a larger radius.
+List<Gym> parseOverpass(Map<String, dynamic> json) {
+  final out = <Gym>[];
+  for (final e in (json['elements'] as List? ?? const [])) {
+    final m = e as Map<String, dynamic>;
+    final type = m['type'] as String? ?? 'node';
+    final c = type == 'node' ? m : (m['center'] as Map<String, dynamic>?);
+    if (c == null || c['lat'] == null || c['lon'] == null) continue;
+    final tags = (m['tags'] as Map?)?.cast<String, dynamic>() ?? const {};
+    out.add(Gym('$type/${m['id']}', (tags['name'] as String?) ?? 'Palestra', (c['lat'] as num).toDouble(),
+        (c['lon'] as num).toDouble(),
+        radius: type == 'node' ? 60 : 90));
+  }
+  return out;
+}

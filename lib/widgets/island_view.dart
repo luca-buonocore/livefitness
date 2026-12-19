@@ -122,7 +122,6 @@ class IslandViewState extends State<IslandView> {
 
   @override
   Widget build(BuildContext context) {
-    final noMotion = motionOff(context);
     return LayoutBuilder(builder: (context, c) {
       final size = Size(c.maxWidth, c.maxHeight);
       if (_viewport != size || _fittedSide != islandSide(widget.days)) {
@@ -153,7 +152,7 @@ class IslandViewState extends State<IslandView> {
               ),
             ),
           ),
-          for (final p in items) _piece(p, noMotion),
+          for (final p in items) _piece(p),
         ]),
       );
 
@@ -193,7 +192,7 @@ class IslandViewState extends State<IslandView> {
     });
   }
 
-  Widget _piece(Placed p, bool noMotion) {
+  Widget _piece(Placed p) {
     final dragging = p.id == widget.selectedId && widget.ghost != null;
     final (u, v) = dragging ? widget.ghost! : (p.u, p.v);
     final a = pieceAnchor[p.k]!;
@@ -209,7 +208,7 @@ class IslandViewState extends State<IslandView> {
       );
     }
     if (dragging && !widget.ghostOk) art = Opacity(opacity: .55, child: art);
-    if (p.id == widget.freshId && !noMotion) {
+    if (p.id == widget.freshId) {
       art = TweenAnimationBuilder<double>(
         key: ValueKey('fresh-${p.id}-$u-$v'),
         tween: Tween(begin: .3, end: 1),

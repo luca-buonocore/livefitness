@@ -7,7 +7,6 @@ import '../core/theme.dart';
 import '../state/app_model.dart';
 import '../state/friends.dart';
 import '../widgets/island_view.dart';
-import 'debug_panel.dart';
 import 'reward_flow.dart' show NameField;
 
 enum _Mode { none, place, move }
@@ -370,7 +369,6 @@ class _IslandScreenState extends State<IslandScreen> {
         '${nc > nm ? ' · forziere tra ${giorni(nc - d)}' : ''}';
     return _panel(children: [
       GestureDetector(
-        onLongPress: () => showDebugPanel(context),
         child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
           Text('$d',
               style: const TextStyle(

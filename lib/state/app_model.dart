@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../art/bruno.dart';
+import '../core/activity.dart';
 import '../core/economy.dart';
+import 'bruno_lines.dart';
 import 'friends.dart';
 
 class Placed {
@@ -21,7 +24,7 @@ class Placed {
 }
 
 /// Reward screens, one at a time, only "Continua".
-enum RewardStep { day, coins, chest, mile, name }
+enum RewardStep { day, coins, chest, mile, name, widget }
 
 enum Mood { festa, carica, attesa, promemoria, ieri, dramma, nascosta, congelato }
 
@@ -49,12 +52,13 @@ class AppModel extends ChangeNotifier {
   bool locationAlways = false;
   bool motionAllowed = false;
 
-  // --- simulated clock
+  // --- clock: day 0 is the install day, dayIndex counts days since then
+  DateTime Function() clock = DateTime.now;
   DateTime baseDate = DateTime(2026, 12, 1);
   int dayIndex = 0;
   int hour = 9;
 
-  // --- fake sensors, today
+  // --- sensors, today (filled by the trackers)
   int steps = 0;
   int gymMin = 0;
   int bikeMin = 0;
@@ -91,13 +95,12 @@ class AppModel extends ChangeNotifier {
   // --- friends
   Map<String, int> nudgedOn = {};
 
-  // --- debug
-  bool debugReduceMotion = false;
-  String log = '';
+  // --- home screen widget invite, as Duolingo does it
+  bool widgetAdded = false;
+  int widgetInvites = 0;
 
-  /// Transient "push notification" shown at the top, not saved.
-  String? banner;
-  Timer? _bannerTimer;
+  /// Last thing that happened, for the logs.
+  String log = '';
 
   static Future<AppModel> load() async {
     SharedPreferences? prefs;
@@ -115,9 +118,9 @@ class AppModel extends ChangeNotifier {
         // corrupted state: start fresh
       }
     } else {
-      m.hour = DateTime.now().hour;
-      final now = DateTime.now();
-      m.baseDate = DateTime(now.year, now.month, now.day);
+      final now = m.clock();
+      m.hour = now.hour;
+      m.baseDate = dayOf(now);
     }
     return m;
   }
@@ -136,7 +139,6 @@ class AppModel extends ChangeNotifier {
   int get side => islandSide(totalDays);
   bool get inReward => reward.isNotEmpty;
   RewardStep? get rewardStep => inReward ? reward[rewardIndex] : null;
-  bool get motionOff => debugReduceMotion;
 
   bool owns(String k) => placed.any((p) => p.k == k) || inventory.contains(k);
 
@@ -144,38 +146,24 @@ class AppModel extends ChangeNotifier {
 
   BrunoState get bruno {
     final n = totalDays;
-    if (todayCounted) {
-      final w = wonderUnlockedOn(n);
-      final line = w != null
-          ? 'GIORNO $n! In negozio c’è ${_art(w.name)}, corri a vederla!'
-          : '$n GIORNI DI ALLENAMENTO! Sono fierissimo di te!';
-      return BrunoState(Mood.festa, BrunoPose.esulta, 0, line);
-    }
-    if (hidden) {
-      return const BrunoState(
-          Mood.nascosta, BrunoPose.esausto, .9, 'Non vedo più l’isola. Sono sfinito. Torna, ti prego!');
-    }
-    if (idle >= 2) {
-      return BrunoState(Mood.dramma, BrunoPose.esausto, .9,
-          '${giorni(idle)} senza allenamento. Sono sfinito. Torna, ti prego!');
-    }
-    if (idle == 1) {
-      return const BrunoState(Mood.ieri, BrunoPose.deluso, .6,
-          'Ieri niente allenamento. Ci sono rimasto male. Oggi si recupera, vero?');
-    }
-    if (frozeYesterday && hour < 20) {
-      return const BrunoState(
-          Mood.congelato, BrunoPose.felice, .3, 'Congelamento usato! L’isola è salva. Oggi però si cammina!');
-    }
-    final miss = fmtInt(stepsMissing);
-    if (hour >= 20) {
-      return BrunoState(Mood.promemoria, BrunoPose.deluso, .6,
-          'Mancano $miss passi e l’isola aspetta il pezzo di oggi! Non lasciarmi solo!');
-    }
+    final vars = BrunoVars(
+        days: n, next: n + 1, idle: idle, missing: fmtInt(stepsMissing), wonder: _wonderToday(n));
+    String say(Mood mood) => brunoLine(mood, dayIndex, vars);
+    if (todayCounted) return BrunoState(Mood.festa, BrunoPose.esulta, 0, say(Mood.festa));
+    if (hidden) return BrunoState(Mood.nascosta, BrunoPose.esausto, .9, say(Mood.nascosta));
+    if (idle >= 2) return BrunoState(Mood.dramma, BrunoPose.esausto, .9, say(Mood.dramma));
+    if (idle == 1) return BrunoState(Mood.ieri, BrunoPose.deluso, .6, say(Mood.ieri));
+    if (frozeYesterday && hour < 20) return BrunoState(Mood.congelato, BrunoPose.felice, .3, say(Mood.congelato));
+    if (hour >= 20) return BrunoState(Mood.promemoria, BrunoPose.deluso, .6, say(Mood.promemoria));
     if (hour >= 12 || steps > 0 || gymMin > 0 || bikeMin > 0) {
-      return BrunoState(Mood.attesa, BrunoPose.felice, .3, 'Ancora $miss passi e la giornata è nostra!');
+      return BrunoState(Mood.attesa, BrunoPose.felice, .3, say(Mood.attesa));
     }
-    return BrunoState(Mood.carica, BrunoPose.felice, 0, 'Nuovo giorno! Il ${n + 1} ci aspetta, andiamo a prenderlo!');
+    return BrunoState(Mood.carica, BrunoPose.felice, 0, say(Mood.carica));
+  }
+
+  String? _wonderToday(int n) {
+    final w = todayCounted ? wonderUnlockedOn(n) : null;
+    return w == null ? null : _art(w.name);
   }
 
   static String _art(String name) {
@@ -216,28 +204,61 @@ class AppModel extends ChangeNotifier {
   }
 
   // -------------------------------------------------------------------------
-  // Fake sensors (debug panel)
+  // Real clock and sensor readings
   // -------------------------------------------------------------------------
 
-  void addSteps(int n) => _sensor(() => steps += n, '+${fmtInt(n)} passi.');
-  void gym40() => _sensor(() => gymMin = gymGoalMin, 'Palestra rilevata: 40 min dentro.');
-  void bike20() => _sensor(() => bikeMin = bikeGoalMin, 'Bici rilevata: 20 min sopra 12 km/h.');
+  String get todayKey => dayKey(today);
 
-  void setHour(int h) {
-    hour = h;
-    if (h >= 20 && !todayCounted) {
-      _notify('Mancano ${fmtInt(stepsMissing)} passi e l’isola aspetta il pezzo di oggi! Non lasciarmi solo!');
-    }
-    log = 'Ore ${h.toString().padLeft(2, '0')}:00.';
+  /// A reading from the trackers. Only today's counts; readings only grow.
+  void applyReading(DayReading r) {
+    if (r.day != todayKey) return;
+    _absorb(r);
     _changed();
   }
 
-  void _sensor(void Function() apply, String label) {
-    apply();
-    log = label;
+  void _absorb(DayReading r) {
+    steps = math.max(steps, r.steps);
+    gymMin = math.max(gymMin, r.gymMin);
+    bikeMin = math.max(bikeMin, r.bikeMin);
+    log = 'Oggi: ${fmtInt(steps)} passi, $gymMin min palestra, $bikeMin min bici.';
     if (!todayCounted && activeNow) _commitDay();
+  }
+
+  /// Brings the model to [now]: every day that ended since the last call
+  /// closes at its midnight, with the last reading the trackers saved for
+  /// it. A day that became active while the app was closed shows its
+  /// reward flow at the next opening.
+  void syncClock({DateTime? now, DayReading? Function(String day)? readingFor}) {
+    now ??= clock();
+    final target = dayOf(now);
+    var guard = 0;
+    while (dayOf(today).isBefore(target) && guard++ < 5000) {
+      final r = readingFor?.call(todayKey);
+      if (r != null) _absorb(r);
+      _closeDay();
+    }
+    hour = now.hour;
+    final r = readingFor?.call(todayKey);
+    if (r != null) _absorb(r);
     _changed();
   }
+
+  /// For today and the next three days: how many days the user will have
+  /// been stopped if nothing changes (freezes included). Drives Bruno's
+  /// drama notifications.
+  List<int> idleProjection() {
+    var c = _counters;
+    final out = <int>[todayCounted ? 0 : idle];
+    if (todayCounted) out.add(0); // tomorrow starts after a day done
+    while (out.length < 4) {
+      c = applyMissedDay(c).after;
+      out.add(c.idle);
+    }
+    return out;
+  }
+
+  /// Day number (1-based) a closed history entry belongs to, by date.
+  DateTime dateOfHistory(int i) => baseDate.add(Duration(days: i + (dayIndex - history.length)));
 
   void _commitDay() {
     final r = applyActiveDay(_counters);
@@ -251,6 +272,7 @@ class AppModel extends ChangeNotifier {
       if (hasChest(d)) RewardStep.chest,
       if (isMilestone(d)) RewardStep.mile,
       if (islandName.isEmpty && d >= 10 && d % 10 == 0) RewardStep.name,
+      if (_inviteWidget(d)) RewardStep.widget,
     ];
     rewardIndex = 0;
     rewardDay = d;
@@ -261,7 +283,28 @@ class AppModel extends ChangeNotifier {
     bonusDone = !isMilestone(d);
     log = 'Giornata attiva. Giorno $d: +${r.earned} piastre (10 × ${formatMult(multiplier(streak))}).'
         '${r.freezeEarned ? ' Un congelamento in più.' : ''}';
-    _notify(bruno.line);
+  }
+
+  /// First invite after the first day done; if declined, again at a
+  /// milestone, at most twice more.
+  bool _inviteWidget(int d) {
+    if (widgetAdded) return false;
+    if (widgetInvites == 0) return true;
+    return widgetInvites < 3 && isMilestone(d);
+  }
+
+  /// The widget screen of the reward flow was shown.
+  void widgetInviteSeen({required bool added}) {
+    widgetInvites += 1;
+    if (added) widgetAdded = true;
+    _changed();
+  }
+
+  /// The system reports a LiveFitness widget on the home screen.
+  void setWidgetAdded(bool v) {
+    if (widgetAdded == v) return;
+    widgetAdded = v;
+    _changed();
   }
 
   /// Midnight: the day closes.
@@ -289,39 +332,22 @@ class AppModel extends ChangeNotifier {
         history.add('ice');
         frozeYesterday = true;
         log = 'Giornata ferma, coperta da un congelamento. Serie e gradino restano. Congelamenti: $freezes.';
-        _notify('Congelamento usato! L’isola è salva. Oggi però si cammina!');
       } else {
         history.add('off');
         frozeYesterday = false;
         log = hidden
             ? 'Giornata ferma, ${giorni(idle)} fermo: isola nascosta. Il conteggio resta $totalDays.'
             : 'Giornata ferma: serie a $streak (×${formatMult(multiplier(streak))}). Il conteggio resta $totalDays.';
-        _notify(bruno.line);
       }
     }
-    if (history.length > 60) history = history.sublist(history.length - 60);
+    if (history.length > 5000) history = history.sublist(history.length - 5000);
     dayIndex += 1;
-    hour = 9;
     steps = 0;
     gymMin = 0;
     bikeMin = 0;
     todayCounted = false;
   }
 
-  void _notify(String text) {
-    banner = text;
-    _bannerTimer?.cancel();
-    _bannerTimer = Timer(const Duration(seconds: 5), () {
-      banner = null;
-      notifyListeners();
-    });
-  }
-
-  void dismissBanner() {
-    banner = null;
-    _bannerTimer?.cancel();
-    notifyListeners();
-  }
 
   // -------------------------------------------------------------------------
   // Reward flow
@@ -355,6 +381,7 @@ class AppModel extends ChangeNotifier {
       if (n.isEmpty) return false;
       islandName = n.length > 22 ? n.substring(0, 22) : n;
     }
+    if (step == RewardStep.widget) widgetInvites += 1;
     if (rewardIndex >= reward.length - 1) {
       _endReward();
       return true;
@@ -476,19 +503,15 @@ class AppModel extends ChangeNotifier {
   }
 
   // -------------------------------------------------------------------------
-  // Debug
+  // Data
   // -------------------------------------------------------------------------
 
-  void setReduceMotion(bool v) {
-    debugReduceMotion = v;
-    _changed();
-  }
-
+  /// Wipes everything on this phone and starts from day 0.
   void reset() {
     final fresh = AppModel.memory();
     restore(fresh.toJson());
-    final now = DateTime.now();
-    baseDate = DateTime(now.year, now.month, now.day);
+    final now = clock();
+    baseDate = dayOf(now);
     hour = now.hour;
     _changed();
   }
@@ -498,14 +521,14 @@ class AppModel extends ChangeNotifier {
         ['cubo', 12, 8], ['panchina', 8, 11], ['aiuola', 11, 12], ['cespuglio', 7, 9],
       ].asMap().entries.map((e) => Placed('s${e.key}', e.value[0] as String, e.value[1] as int, e.value[2] as int, 1)).toList();
 
-  /// Presets: Giorno 0 / 9 / 14 / 99.
+  /// Test states: day 0 / 9 / 14 / 99.
+  @visibleForTesting
   void preset(int d) {
-    final (ob, loc, mot, rm) = (onboarded, locationAlways, motionAllowed, debugReduceMotion);
+    final (ob, loc, mot) = (onboarded, locationAlways, motionAllowed);
     reset();
     onboarded = ob;
     locationAlways = loc;
     motionAllowed = mot;
-    debugReduceMotion = rm;
     dayIndex = d + 3;
     hour = 9;
     switch (d) {
@@ -542,6 +565,7 @@ class AppModel extends ChangeNotifier {
       for (var i = 0; i < streak; i++) 'on',
     ];
     dayIndex = history.length;
+    baseDate = dayOf(clock()).subtract(Duration(days: dayIndex));
     _changed();
   }
 
@@ -596,7 +620,8 @@ class AppModel extends ChangeNotifier {
         'bonusDone': bonusDone,
         'openShopOnIsland': openShopOnIsland,
         'nudgedOn': nudgedOn,
-        'debugReduceMotion': debugReduceMotion,
+        'widgetAdded': widgetAdded,
+        'widgetInvites': widgetInvites,
         'log': log,
       };
 
@@ -640,7 +665,8 @@ class AppModel extends ChangeNotifier {
     bonusDone = g('bonusDone', true);
     openShopOnIsland = g('openShopOnIsland', false);
     nudgedOn = Map<String, int>.from(g<Map>('nudgedOn', const {}));
-    debugReduceMotion = g('debugReduceMotion', false);
+    widgetAdded = g('widgetAdded', false);
+    widgetInvites = g('widgetInvites', 0);
     log = g('log', '');
   }
 }
@@ -651,7 +677,3 @@ class AppScope extends InheritedNotifier<AppModel> {
   static AppModel of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
   static AppModel read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
-
-/// Reduce motion: system setting or the debug switch.
-bool motionOff(BuildContext context) =>
-    MediaQuery.of(context).disableAnimations || AppScope.read(context).debugReduceMotion;
