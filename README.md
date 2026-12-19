@@ -1,56 +1,77 @@
-# LiveFitness (simulatore)
+# LiveFitness
 
-App Flutter per iOS e Android che simula LiveFitness. Si usa come l'app vera, ma i sensori sono finti: passi, palestra e bici si simulano dal pannello di debug.
-
-![Oggi](docs/screenshots/06-oggi-giorno9.png)
+App Flutter per iOS e Android. Conta i giorni di allenamento con i sensori veri del telefono: passi, palestra e bici. Bruno, l'isola, le piastre e il flusso premio girano intorno a quel numero.
 
 ## Avvio
 
 ```bash
 flutter pub get
-flutter run              # emulatore iOS/Android
-flutter run -d chrome    # web, per una prova veloce
-flutter test             # test dell'economia e del modello
+flutter run          # su un telefono vero: i sensori servono
+flutter test         # logica pura: economia, attività, modello
 ```
 
-## Pannello di debug
+Su emulatore l'app parte, ma passi, posizione e attività vanno simulati dagli strumenti dell'emulatore.
 
-Si apre con una **pressione lunga sul titolo "Oggi"**. Dall'isola funziona anche una pressione lunga sul numero di giorni.
+## Come conta la giornata
 
-| Comando | Cosa fa |
+Una giornata è attiva con una di queste tre cose, nell'ora locale, fino a mezzanotte:
+
+| | Da dove arriva |
 |---|---|
-| +1.000 / +3.000 passi | Aggiunge passi. La giornata conta oltre i 5.000. |
-| Palestra 40 min, Bici 20 min | Basta una delle tre per chiudere la giornata. |
-| Mattina, Pomeriggio, Ore 20 | Cambia l'ora. Alle 20 parte il promemoria. |
-| Giorno dopo | Chiude la giornata e passa alla successiva. |
-| Salta un giorno | Chiude una giornata vuota. Usa un congelamento se ce n'è uno. |
-| Giorno 0 / 9 / 14 / 99 | Preset pronti, presi dal prototipo. |
-| Riduci movimento | Toglie le animazioni e mostra subito lo stato finale. |
-| Ricomincia da capo | Riparte dall'onboarding. |
+| 7.000 passi | Salute / Health Connect (anche orologio). Se Salute è negata, Piano B: il sensore passi del telefono. |
+| 40 min in una palestra qualunque | Posizione "Sempre" + palestre di OpenStreetMap (Overpass), in cache. Conta la visita più lunga. |
+| 20 min di bici sopra 12 km/h | Riconoscimento attività + velocità GPS, sommati su più tratti. |
 
-Lo stato è salvato sul telefono con `shared_preferences`, nella chiave `livefitness.state.v1`.
+La posizione non lascia mai il telefono. Il tracker scrive le letture del giorno in `SharedPreferences`; solo l'interfaccia cambia lo stato del gioco (`AppSync`).
+
+- **Android:** servizio in primo piano (`flutter_foreground_task`, tipo `location|health`) con notifica fissa: "In palestra: 12 di 40 min". Riparte dopo il riavvio.
+- **iOS:** aggiornamenti di posizione in background ("Sempre"), Live Activity in palestra.
+
+## Notifiche
+
+Giornata fatta · ingresso in palestra · promemoria alle 20 con i passi mancanti · Bruno in Dramma dopo almeno 2 giorni fermi, massimo 2 al giorno · traguardi e forziere.
 
 ## Struttura
 
 ```
 lib/
-  core/economy.dart     logica pura: giornata attiva, moltiplicatore, piastre, bonus,
-                        forzieri (seed fisso per giorno), negozio, geometria dell'isola
-  core/theme.dart       brand: Manrope, raggio 0, la barra, colori
-  state/app_model.dart  tutto lo stato in un unico ChangeNotifier, con salvataggio
-  state/friends.dart    amici simulati e le loro isole
-  art/                  SVG del prototipo (Bruno, pezzi, forziere) e cambio colore di Bruno
-  widgets/island_view.dart  isola isometrica: zoom, pan, piazza, sposta
-  screens/              onboarding, Oggi, flusso ricompense, isola (negozio, stile,
-                        sposta, magazzino, amici, visita), pannello debug
-test/
-  economy_test.dart     regole economiche (RNG identico al prototipo JS)
-  model_test.dart       flusso ricompense, salti, congelamenti, salvataggio, sposta, sollecito
+  core/economy.dart       regole: giornata attiva, moltiplicatore, piastre, bonus, forzieri, negozio, isola
+  core/activity.dart      logica pura dei sensori: palestra, bici, passi, palestre OSM
+  state/app_model.dart    stato del gioco (ChangeNotifier) e salvataggio
+  state/bruno_lines.dart  frasi di Bruno per umore, a rotazione giornaliera
+  services/
+    tracker.dart          sensori -> lettura del giorno
+    background.dart       servizio Android / iOS in background
+    sync.dart             letture + orologio -> stato, notifiche, widget
+    permissions.dart      permessi veri del sistema
+    notify.dart           notifiche locali
+    health_steps.dart     Salute / Health Connect
+    widget_sync.dart      widget Home e schermata di blocco
+    gym_live.dart         Live Activity in palestra (iOS)
+    sounds.dart           suoni e vibrazioni (rispettano il silenzioso)
+  art/                    Bruno (anche animato), pezzi dell'isola, forziere
+  widgets/                isola isometrica, persone, luce giorno/notte
+  screens/                onboarding, Oggi, storico, flusso premio, isola
+android/app/src/main/     manifest, widget (Kotlin + XML), icona di stato
+ios/LiveFitnessWidget/    estensione WidgetKit: Home, blocco, Live Activity
 ```
 
-## Note
+## iOS: passi da fare una volta in Xcode
 
-- La giornata conta con **più di 5.000 passi**, oppure 40 minuti in palestra, oppure 20 minuti di bici sopra i 12 km/h.
-- L'unico permesso obbligatorio è la posizione "Sempre". Movimento e fitness è facoltativo. L'onboarding ha due schermate e non chiede il widget, così "Più tardi" compare solo nella schermata del nome dell'isola.
-- Il flusso delle ricompense copre tutta l'app: la schermata sotto non riceve tocchi né focus.
-- In `docs/screenshots` ci sono le schermate principali, catturate dalla build web.
+I file ci sono già; Xcode deve solo collegarli.
+
+1. Apri `ios/Runner.xcworkspace`. Nel target **Runner**, in *Signing & Capabilities*, aggiungi **HealthKit**, **App Groups** (`group.com.live.livefitness`) e **Background Modes** (Location updates, Background fetch). Il file `Runner/Runner.entitlements` è già collegato.
+2. *File > New > Target > Widget Extension*, nome `LiveFitnessWidget`, con "Include Live Activity". Cancella i file Swift creati da Xcode e aggiungi al target quelli di `ios/LiveFitnessWidget/` (Swift, Info.plist, entitlements). Deployment target dell'estensione: iOS 16.1.
+3. Aggiungi **App Groups** anche all'estensione, con lo stesso gruppo.
+4. Nel `Podfile`, dentro `post_install`, abilita i permessi usati da `permission_handler`:
+   ```ruby
+   target.build_configurations.each do |config|
+     config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)',
+       'PERMISSION_LOCATION=1', 'PERMISSION_LOCATION_WHENINUSE=0',
+       'PERMISSION_SENSORS=1', 'PERMISSION_NOTIFICATIONS=1']
+   end
+   ```
+
+## Android
+
+`minSdk` 26. Il widget si aggiunge dall'invito nel flusso premio (un tocco) o dal launcher. Health Connect va installato sui telefoni con Android 13 o meno.

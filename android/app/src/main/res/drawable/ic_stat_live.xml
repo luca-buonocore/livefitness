@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- kettlebell: handle and body -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,9.5V7.2C7,4.3 9.2,2.5 12,2.5C14.8,2.5 17,4.3 17,7.2V9.5H15V7.2C15,5.5 13.7,4.5 12,4.5C10.3,4.5 9,5.5 9,7.2V9.5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,8.5A7,7 0,1 1,12 22.5A7,7 0,1 1,12 8.5ZM6.5,15.5V17H17.5V15.5Z" />
+</vector>

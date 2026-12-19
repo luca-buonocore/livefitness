@@ -131,15 +131,15 @@ void main() {
       expect(r(), closeTo(0.8524657934904099, 1e-12));
     });
 
-    test('seme fisso legato al giorno: stessi risultati del prototipo', () {
+    test('seme fisso legato al giorno: sempre gli stessi risultati', () {
       const expected = {
         5: ChestResult.plates(17),
         15: ChestResult.plates(28),
         25: ChestResult.plates(13),
         35: ChestResult.plates(10),
-        65: ChestResult.decoration('panchina'),
+        65: ChestResult.decoration('manubrio'),
         75: ChestResult.plates(34),
-        995: ChestResult.decoration('albero'),
+        995: ChestResult.decoration('bandiera'),
       };
       expected.forEach((day, res) => expect(chestRoll(day), res, reason: 'giorno $day'));
       expect(chestRoll(15), chestRoll(15));
@@ -163,12 +163,14 @@ void main() {
   group('prezzi e negozio', () {
     test('listino', () {
       expect({for (final d in decorations) d.key: d.price},
-          {'cespuglio': 3, 'albero': 4, 'aiuola': 5, 'bandiera': 5, 'panchina': 6, 'lampione': 8, 'manubrio': 8});
+          {'cespuglio': 3, 'albero': 4, 'aiuola': 5, 'bandiera': 5, 'panchina': 6, 'lampione': 8, 'manubrio': 8,
+            'vasi': 5, 'palma': 6, 'bici': 7, 'kettlebell': 9});
       expect({for (final h in houses) h.key: h.price}, {'casa': 10, 'casab': 10, 'cubo': 25});
       expect(catalog['casa']!.price, basePlates, reason: 'una casa semplice = un giorno');
       expect(wonders.map((w) => [w.fromDay, w.price, w.foot]).toList(), [
         [10, 60, 1], [20, 120, 2], [30, 80, 1], [40, 120, 2], [50, 120, 2], [60, 90, 1],
-        [70, 150, 2], [80, 180, 2], [90, 200, 2], [100, 500, 3], [1000, 3000, 5],
+        [70, 150, 2], [80, 180, 2], [90, 200, 2], [100, 500, 3],
+        [150, 250, 2], [200, 300, 2], [300, 350, 2], [360, 360, 1], [500, 450, 2], [1000, 3000, 5],
       ]);
       expect(islandStyles.map((s) => s.price), [0, 120, 150, 150]);
     });

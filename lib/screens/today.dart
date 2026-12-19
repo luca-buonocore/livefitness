@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bruno.dart';
+import '../art/live_bruno.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../core/theme.dart';
 import '../state/app_model.dart';
+import 'history_screen.dart';
 import 'island_screen.dart';
 
 class TodayScreen extends StatelessWidget {
@@ -36,7 +38,7 @@ class TodayScreen extends StatelessWidget {
             ]),
             const SizedBox(height: 18),
             Row(children: [
-              Bruno(pose: b.pose, fade: b.fade, size: 112),
+              LiveBruno(pose: b.pose, fade: b.fade, size: 112),
               const SizedBox(width: 12),
               Expanded(child: Bubble(b.line)),
             ]),
@@ -72,8 +74,16 @@ class TodayScreen extends StatelessWidget {
             const SizedBox(height: 16),
             const Divider(height: 1, color: LF.line),
             const SizedBox(height: 16),
-            const Text('Ultimi 14 giorni', style: TextStyle(fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 10),
+            Row(children: [
+              const Expanded(
+                  child: Text('Ultimi 7 giorni',
+                      style: TextStyle(fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w700))),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
+                child: const Text('Storico'),
+              ),
+            ]),
+            const SizedBox(height: 6),
             _Calendar(model: m),
           ],
         ),
@@ -147,53 +157,32 @@ class _Meter extends StatelessWidget {
       ]);
 }
 
+const _wd = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+
 class _Calendar extends StatelessWidget {
   const _Calendar({required this.model});
   final AppModel model;
   @override
   Widget build(BuildContext context) {
     final h = model.history;
-    final last = h.length >= 13 ? h.sublist(h.length - 13) : [...List.filled(13 - h.length, ''), ...h];
+    final last = h.length >= 6 ? h.sublist(h.length - 6) : [...List.filled(6 - h.length, ''), ...h];
     final days = [...last, model.todayCounted ? 'on' : 'today'];
     final today = model.today;
     return Column(children: [
-      GridView.count(
-        crossAxisCount: 7,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-        childAspectRatio: 1.15,
-        children: [
-          for (var i = 0; i < 14; i++)
-            Builder(builder: (_) {
-              final d = today.subtract(Duration(days: 13 - i));
-              final s = days[i];
-              final on = s == 'on', ice = s == 'ice', isToday = i == 13;
-              return Semantics(
-                label: '${d.day}: ${on ? 'attivo' : ice ? 'congelato' : isToday ? 'oggi' : 'fermo'}',
-                excludeSemantics: true,
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: on ? LF.green : ice ? LF.white : LF.paper,
-                    border: isToday && !on
-                        ? Border.all(color: LF.ink, width: 2)
-                        : ice
-                            ? Border.all(color: LF.green, width: 2)
-                            : null,
-                  ),
-                  child: Text('${d.day}',
-                      style: TextStyle(
-                          fontFamily: LF.font,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: on ? LF.white : ice ? LF.greenDark : LF.grey)),
-                ),
-              );
-            }),
+      Row(children: [
+        for (var i = 0; i < 7; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: AspectRatio(
+              aspectRatio: .85,
+              child: Builder(builder: (_) {
+                final d = today.subtract(Duration(days: 6 - i));
+                return DayCell(day: d.day, status: days[i].isEmpty ? '' : days[i], label: _wd[d.weekday - 1]);
+              }),
+            ),
+          ),
         ],
-      ),
+      ]),
       const SizedBox(height: 10),
       Row(children: [
         _legend(const BoxDecoration(color: LF.green), 'attivo'),

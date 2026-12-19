@@ -159,6 +159,10 @@ const List<ShopItem> decorations = [
   ShopItem('panchina', 'Panchina', 6),
   ShopItem('lampione', 'Lampione', 8),
   ShopItem('manubrio', 'Manubrio', 8),
+  ShopItem('vasi', 'Vasi di fiori', 5),
+  ShopItem('palma', 'Palma', 6),
+  ShopItem('bici', 'Bici', 7),
+  ShopItem('kettlebell', 'Kettlebell gigante', 9),
 ];
 
 const List<ShopItem> houses = [
@@ -178,6 +182,11 @@ const List<ShopItem> wonders = [
   ShopItem('ruota', 'Ruota panoramica', 180, foot: 2, fromDay: 80),
   ShopItem('arena', 'Arena', 200, foot: 2, fromDay: 90),
   ShopItem('castello', 'Castello', 500, foot: 3, fromDay: 100),
+  ShopItem('velodromo', 'Velodromo', 250, foot: 2, fromDay: 150),
+  ShopItem('piramide', 'Piramide di piastre', 300, foot: 2, fromDay: 200),
+  ShopItem('tempio', 'Tempio della costanza', 350, foot: 2, fromDay: 300),
+  ShopItem('grattacielo', 'Grattacielo', 360, foot: 1, fromDay: 360),
+  ShopItem('giardino', 'Giardino di siepi', 450, foot: 2, fromDay: 500),
   ShopItem('colosso', 'Colosso di Bruno', 3000, foot: 5, fromDay: 1000),
 ];
 

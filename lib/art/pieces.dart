@@ -13,6 +13,15 @@ const Map<String, Offset> pieceAnchor = {
   'castello': Offset(86, 150), 'cespuglio': Offset(11, 12), 'aiuola': Offset(17, 13), 'panchina': Offset(15, 19),
   'lampione': Offset(8, 41), 'bandiera': Offset(5, 35), 'manubrio': Offset(17, 15), 'bruno': Offset(24, 48),
   'colosso': Offset(150, 350),
+  'piramide': Offset(56, 96),
+  'tempio': Offset(56, 90),
+  'grattacielo': Offset(22, 170),
+  'giardino': Offset(56, 62),
+  'velodromo': Offset(56, 50),
+  'palma': Offset(12, 36),
+  'bici': Offset(18, 18),
+  'kettlebell': Offset(13, 24),
+  'vasi': Offset(15, 16),
 };
 
 const Map<String, Size> pieceSize = {
@@ -22,6 +31,15 @@ const Map<String, Size> pieceSize = {
   'castello': Size(172, 196), 'cespuglio': Size(22, 16), 'aiuola': Size(34, 22), 'panchina': Size(30, 24),
   'lampione': Size(16, 44), 'bandiera': Size(20, 38), 'manubrio': Size(34, 22), 'bruno': Size(48, 60),
   'colosso': Size(300, 380),
+  'piramide': Size(112, 124),
+  'tempio': Size(112, 120),
+  'grattacielo': Size(44, 182),
+  'giardino': Size(112, 92),
+  'velodromo': Size(112, 82),
+  'palma': Size(24, 40),
+  'bici': Size(36, 24),
+  'kettlebell': Size(26, 28),
+  'vasi': Size(30, 22),
 };
 
 /// One island piece drawn at its natural size.

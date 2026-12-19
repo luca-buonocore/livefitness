@@ -10,6 +10,7 @@ import 'package:pedometer/pedometer.dart';
 
 import '../core/activity.dart';
 import '../core/economy.dart';
+import 'gym_live.dart';
 import 'notify.dart';
 import 'store.dart';
 
@@ -28,6 +29,7 @@ class Tracker {
   late BikeTracker _bike;
   late StepCounterBaseline _steps;
   Set<String> _seenGyms = {};
+  String _gymName = '';
   Motion _motion = Motion.unknown;
   int _lastReminderSteps = -1;
   bool _querying = false;
@@ -95,6 +97,7 @@ class Tracker {
     final gyms = await _gymsNear(p.latitude, p.longitude);
     final here = gymAt(p.latitude, p.longitude, p.accuracy, gyms);
     final ev = _gym.onFix(now, here);
+    if (here != null) _gymName = here.name;
     if (ev == GymEvent.entered && here != null) {
       _seenGyms.add(here.id);
       final r = store.reading(dayKey(now));
@@ -172,6 +175,12 @@ class Tracker {
     } else if (!r.active && (r.steps - _lastReminderSteps).abs() >= 500) {
       _lastReminderSteps = r.steps;
       await Notify.instance.scheduleReminder(_fmt(stepsGoal - r.steps), now: now);
+    }
+
+    if (_gym.inside) {
+      await GymLive.instance.show(gym: _gymName.isEmpty ? 'Palestra' : _gymName, minutes: _gym.visitMinutes, done: r.active);
+    } else {
+      await GymLive.instance.end();
     }
 
     onStatus?.call(_status(r));

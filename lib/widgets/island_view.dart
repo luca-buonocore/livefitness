@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../state/app_model.dart';
+import 'island_life.dart';
 
 const double worldW = 1120, worldH = 956;
 
@@ -37,6 +38,8 @@ class IslandView extends StatefulWidget {
     this.onDragPiece,
     this.onDropPiece,
     this.controllerKey,
+    this.hour,
+    this.people = true,
   });
 
   final int days;
@@ -55,6 +58,10 @@ class IslandView extends StatefulWidget {
   final void Function(String id, int u, int v)? onDragPiece;
   final void Function(String id)? onDropPiece;
   final GlobalKey<IslandViewState>? controllerKey;
+
+  /// Hour for the light; null means the real hour now.
+  final double? hour;
+  final bool people;
 
   @override
   State<IslandView> createState() => IslandViewState();
@@ -152,6 +159,7 @@ class IslandViewState extends State<IslandView> {
               ),
             ),
           ),
+          if (widget.people && !widget.grey && !widget.moveMode) Positioned.fill(child: IslandWalkers(days: widget.days)),
           for (final p in items) _piece(p),
         ]),
       );
@@ -167,6 +175,12 @@ class IslandViewState extends State<IslandView> {
               },
         child: world,
       );
+
+      final now = DateTime.now();
+      final h = widget.hour ?? now.hour + now.minute / 60;
+      if (!isDaylight(h) && !widget.moveMode) {
+        world = ColorFiltered(colorFilter: ColorFilter.matrix(daylightMatrix(h)), child: world);
+      }
 
       if (widget.grey) {
         world = ColorFiltered(

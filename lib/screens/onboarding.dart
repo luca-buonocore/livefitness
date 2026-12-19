@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bruno.dart';
+import '../art/live_bruno.dart';
 import '../core/theme.dart';
 import '../services/permissions.dart';
 import '../state/app_model.dart';
@@ -60,7 +61,7 @@ class _Welcome extends StatelessWidget {
   Widget build(BuildContext context) => SingleChildScrollView(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: const [
           SizedBox(height: 8),
-          Center(child: Bruno(pose: BrunoPose.felice, size: 200)),
+          Center(child: LiveBruno(pose: BrunoPose.felice, size: 200)),
           SizedBox(height: 18),
           Bubble('Ciao! Sono Bruno. Tu muoviti, al resto penso io!', style: TextStyle(
               fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w700, height: 1.4, color: LF.ink)),

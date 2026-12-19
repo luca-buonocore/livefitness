@@ -43,7 +43,7 @@ class WidgetSync {
         _lastPose = pose;
       }
       await HomeWidget.updateWidget(androidName: androidName, iOSName: iosName);
-      await HomeWidget.updateWidget(iOSName: 'LiveFitnessLockWidget');
+      if (Platform.isIOS) await HomeWidget.updateWidget(iOSName: 'LiveFitnessLockWidget');
       final installed = await HomeWidget.getInstalledWidgets();
       m.setWidgetAdded(installed.isNotEmpty);
     } catch (e) {

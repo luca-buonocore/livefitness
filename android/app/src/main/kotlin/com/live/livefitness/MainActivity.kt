@@ -1,5 +1,6 @@
 package com.live.livefitness
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// Fragment activity: Health Connect asks its permissions through it.
+class MainActivity : FlutterFragmentActivity()

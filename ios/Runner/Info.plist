@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Livefitness</string>
+	<string>LiveFitness</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,6 +25,28 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Serve per riconoscere quando sei in palestra, una qualunque, e quando vai in bici. La posizione non lascia mai il telefono.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Con “Sempre” la palestra e la bici si rilevano anche con il telefono in tasca e l’app chiusa. La posizione non lascia mai il telefono.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Conta i passi e riconosce quando sei in bici.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Legge i passi già contati da Salute, anche quelli dell’orologio.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>LiveFitness non scrive dati in Salute.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.live.livefitness.refresh</string>
+	</array>
+	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
@@ -56,8 +78,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>

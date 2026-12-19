@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bruno.dart';
+import '../art/live_bruno.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../core/theme.dart';
@@ -397,7 +398,7 @@ class _IslandScreenState extends State<IslandScreen> {
       Text(goal, style: LF.note13),
       const SizedBox(height: 10),
       Row(children: [
-        Bruno(pose: b.pose, fade: b.fade, size: 56),
+        LiveBruno(pose: b.pose, fade: b.fade, size: 56),
         const SizedBox(width: 10),
         Expanded(
           child: Container(
