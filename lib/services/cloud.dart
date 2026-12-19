@@ -34,9 +34,24 @@ class Cloud {
   User? get user => ready ? FirebaseAuth.instance.currentUser : null;
   bool get hasAccount => user != null;
 
+  /// iOS builds made on GitHub get the config as --dart-define values
+  /// (the plist is not in the public repo); Android reads google-services.json.
+  static const _apiKey = String.fromEnvironment('FB_API_KEY');
+
+  FirebaseOptions? get _definedOptions => _apiKey.isEmpty
+      ? null
+      : const FirebaseOptions(
+          apiKey: _apiKey,
+          appId: String.fromEnvironment('FB_APP_ID'),
+          messagingSenderId: String.fromEnvironment('FB_SENDER_ID'),
+          projectId: String.fromEnvironment('FB_PROJECT_ID'),
+          storageBucket: String.fromEnvironment('FB_BUCKET'),
+          iosBundleId: String.fromEnvironment('FB_BUNDLE_ID'),
+        );
+
   Future<void> init() async {
     try {
-      await Firebase.initializeApp();
+      await Firebase.initializeApp(options: _definedOptions);
       ready = true;
     } catch (e) {
       debugPrint('firebase: $e');

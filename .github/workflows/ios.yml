@@ -1,0 +1,67 @@
+name: iOS (IPA non firmata)
+
+# Builds the iPhone app on a GitHub Mac. The .ipa is unsigned: it is signed
+# on your PC by Sideloadly with your Apple ID when you install it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['lib/**', 'ios/**', 'pubspec.yaml', 'pubspec.lock', 'assets/**', '.github/workflows/ios.yml']
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      # Firebase config for iOS, from the repository secret (the repo is
+      # public, so the file is not committed). Without it the app runs
+      # without friends and backup.
+      - name: Firebase config
+        env:
+          PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ -z "$PLIST" ]; then
+            echo "::warning::Secret GOOGLE_SERVICE_INFO_PLIST mancante: build senza Firebase"
+            echo '{}' > firebase-defines.json
+            exit 0
+          fi
+          printf '%s' "$PLIST" > /tmp/gs.plist
+          get() { /usr/libexec/PlistBuddy -c "Print :$1" /tmp/gs.plist; }
+          cat > firebase-defines.json <<JSON
+          {
+            "FB_API_KEY": "$(get API_KEY)",
+            "FB_APP_ID": "$(get GOOGLE_APP_ID)",
+            "FB_SENDER_ID": "$(get GCM_SENDER_ID)",
+            "FB_PROJECT_ID": "$(get PROJECT_ID)",
+            "FB_BUCKET": "$(get STORAGE_BUCKET)",
+            "FB_BUNDLE_ID": "$(get BUNDLE_ID)"
+          }
+          JSON
+          echo "Firebase configurato per $(get PROJECT_ID)"
+
+      - run: flutter pub get
+
+      - name: Build
+        run: flutter build ios --release --no-codesign --dart-define-from-file=firebase-defines.json
+
+      - name: Package IPA
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -R Runner.app Payload/
+          zip -qry LiveFitness.ipa Payload
+          ls -lh LiveFitness.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveFitness-ipa
+          path: build/ios/iphoneos/LiveFitness.ipa
+          retention-days: 14
