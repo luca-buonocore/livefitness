@@ -27,6 +27,8 @@ class Notify {
       channelDescription: 'Ingresso in palestra', importance: Importance.defaultImportance);
   static const _chBruno = AndroidNotificationDetails('bruno', 'Bruno',
       channelDescription: 'Promemoria delle 20 e messaggi di Bruno', importance: Importance.defaultImportance);
+  static const _chFriends = AndroidNotificationDetails('amici', 'Amici',
+      channelDescription: 'Richieste di tornare e amici che riprendono', importance: Importance.high, priority: Priority.high);
   static const _ios = DarwinNotificationDetails();
 
   Future<void> init() async {
@@ -45,6 +47,11 @@ class Notify {
             requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
       ),
     );
+    // the channel the server's pushes arrive on, also with the app closed
+    await _plugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(const AndroidNotificationChannel('amici', 'Amici',
+            description: 'Richieste di tornare e amici che riprendono', importance: Importance.high));
     _ready = true;
   }
 
@@ -74,6 +81,17 @@ class Notify {
     );
     await cancelReminder();
     await cancelDrama();
+  }
+
+  /// A push from the server received while the app is open.
+  Future<void> friend(String title, String body) async {
+    await init();
+    await _plugin.show(
+      id: 40 + (DateTime.now().millisecondsSinceEpoch ~/ 1000) % 20,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(android: _chFriends, iOS: _ios),
+    );
   }
 
   Future<void> gymEntered(String name) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bruno.dart';
@@ -5,8 +7,11 @@ import '../art/live_bruno.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../core/theme.dart';
+import '../services/friends_hub.dart';
+import 'package:share_plus/share_plus.dart';
 import '../state/app_model.dart';
 import '../state/friends.dart';
+import '../widgets/island_life.dart';
 import '../widgets/island_view.dart';
 import 'reward_flow.dart' show NameField;
 
@@ -30,6 +35,25 @@ class _IslandScreenState extends State<IslandScreen> {
   (int, int)? ghost;
   String? fresh;
   Friend? visit;
+  String? nudgeNote;
+  bool nudging = false;
+
+  /// The light follows the clock: repaint every minute.
+  late final Timer _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _clock;
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -82,11 +106,13 @@ class _IslandScreenState extends State<IslandScreen> {
     final m = AppScope.of(context);
     final fr = visit;
     final days = fr?.days ?? m.totalDays;
-    final placed = fr != null ? friendIsland(fr) : m.placed;
+    final placed = fr != null ? fr.placed : m.placed;
     final st = styleById(fr?.style ?? m.style);
     final ownHidden = fr == null && m.hidden;
     final friendHidden = fr != null && fr.status == FriendStatus.hidden;
     final b = m.bruno;
+    final look = SkyLook(hourNow(), st.sky);
+    final ink = look.text;
 
     // lots to highlight
     var hl = const LotHighlight();
@@ -117,11 +143,12 @@ class _IslandScreenState extends State<IslandScreen> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(st.sky[0]), Color(st.sky[1]), LF.white],
+            colors: [look.top, look.mid, look.low],
             stops: const [0, .55, 1],
           ),
         ),
         child: Stack(children: [
+          Positioned.fill(child: NightSky(night: look.night, moonTop: top + 150)),
           // the island
           Positioned.fill(
             child: Visibility(
@@ -182,14 +209,14 @@ class _IslandScreenState extends State<IslandScreen> {
             right: 0,
             top: 0,
             height: top + 110,
-            child: const IgnorePointer(
+            child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [LF.white, LF.white, Color(0x00FFFFFF)],
-                    stops: [0, .62, 1],
+                    colors: [look.header, look.header, look.header.withValues(alpha: 0)],
+                    stops: const [0, .62, 1],
                   ),
                 ),
               ),
@@ -203,15 +230,15 @@ class _IslandScreenState extends State<IslandScreen> {
               IconButton(
                 tooltip: 'Indietro',
                 onPressed: () => fr != null ? setState(() => visit = null) : Navigator.maybePop(context),
-                icon: const Icon(Icons.arrow_back),
+                icon: Icon(Icons.arrow_back, color: ink),
               ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     if (fr != null) ...[
-                      Text('L’ISOLA DI ${fr.name.toUpperCase()}', style: LF.note13),
-                      Text(fr.isle, style: LF.title28.copyWith(fontSize: 26)),
+                      Text('L’ISOLA DI ${fr.name.toUpperCase()}', style: LF.note13.copyWith(color: look.textSoft)),
+                      Text(fr.isle, style: LF.title28.copyWith(fontSize: 26, color: ink)),
                     ] else
                       InkWell(
                         onTap: () => _rename(m),
@@ -220,11 +247,14 @@ class _IslandScreenState extends State<IslandScreen> {
                             child: Text(
                               m.islandName.isEmpty ? 'La tua isola' : m.islandName,
                               overflow: TextOverflow.ellipsis,
-                              style: LF.title28.copyWith(fontSize: 26),
+                              style: LF.title28.copyWith(fontSize: 26, color: ink),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const PencilIcon(),
+                          look.dark
+                              ? const ColorFiltered(
+                                  colorFilter: ColorFilter.mode(Color(0xFFF2F4FA), BlendMode.srcIn), child: PencilIcon())
+                              : const PencilIcon(),
                         ]),
                       ),
                     const Barra(),
@@ -437,9 +467,18 @@ class _IslandScreenState extends State<IslandScreen> {
     ]);
   }
 
+  Future<void> _nudge(Friend fr) async {
+    setState(() => nudging = true);
+    final err = await FriendsHub.instance.nudge(fr);
+    if (!mounted) return;
+    setState(() {
+      nudging = false;
+      nudgeNote = err ?? 'Mandato a ${fr.name}: «Ti aspettiamo sull’isola. Una giornata attiva e torna tutto.»';
+    });
+  }
+
   Widget _visitPanel(AppModel m, Friend fr) {
-    final left = m.nudgeDaysLeft(fr.id);
-    final sent = m.nudgedOn.containsKey(fr.id) && left > 0;
+    final left = FriendsHub.instance.nudgeLeft(fr);
     return _panel(children: [
       Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
         Text('${fr.days}',
@@ -453,20 +492,22 @@ class _IslandScreenState extends State<IslandScreen> {
         const SizedBox(width: 10),
         Expanded(child: Text(fr.statusText, style: const TextStyle(fontFamily: LF.font, fontSize: 15, fontWeight: FontWeight.w700, height: 1.4))),
       ]),
-      if (sent) ...[
+      if (nudgeNote != null) ...[
         const SizedBox(height: 8),
-        Text('Mandato a ${fr.name}: «Ti aspettiamo sull’isola. Una giornata attiva e torna tutto.»',
-            style: LF.note13.copyWith(color: LF.greenDark)),
+        Text(nudgeNote!, style: LF.note13.copyWith(color: LF.greenDark)),
       ],
       const Spacer(),
       if (fr.stopped) ...[
         InkButton(
           left > 0 ? 'Di nuovo tra ${giorni(left)}' : 'Chiedi a ${fr.name} di tornare',
-          onPressed: left > 0 ? null : () => m.nudge(fr),
+          onPressed: left > 0 || nudging ? null : () => _nudge(fr),
         ),
         const SizedBox(height: 6),
       ],
-      InkOutlineButton('Torna alla tua isola', onPressed: () => setState(() => visit = null)),
+      InkOutlineButton('Torna alla tua isola', onPressed: () => setState(() {
+            visit = null;
+            nudgeNote = null;
+          })),
     ]);
   }
 
@@ -618,32 +659,154 @@ class _IslandScreenState extends State<IslandScreen> {
         ),
       ]);
 
-  Widget _friendsSheet(AppModel m) => _sheet(title: 'Amici', height: 400, children: [
-        const Text('Nessuna classifica. Passi a trovarli, e a chi si è fermato puoi chiedere di tornare.', style: LF.note13),
-        const SizedBox(height: 12),
-        const Divider(height: 2, thickness: 2, color: LF.ink),
-        for (final f in friends)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: LF.line))),
-            child: Row(children: [
-              Bruno(pose: f.stopped ? BrunoPose.esausto : BrunoPose.felice, fade: f.status == FriendStatus.idle ? .6 : f.stopped ? .9 : 0, size: 52),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${f.name} · ${f.isle}', style: const TextStyle(fontFamily: LF.font, fontSize: 16, fontWeight: FontWeight.w800)),
-                  Text(f.line, style: LF.note13),
+  /// The name friends see, asked once.
+  Future<bool> _askName(AppModel m) async {
+    if (m.personName.isNotEmpty) return true;
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Come ti chiami?', style: LF.sub22),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Lo vedono solo i tuoi amici, accanto alla tua isola.', style: LF.note13),
+          const SizedBox(height: 12),
+          TextField(controller: c, autofocus: true, maxLength: 20, textCapitalization: TextCapitalization.words),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continua')),
+        ],
+      ),
+    );
+    if (ok != true || c.text.trim().isEmpty) return false;
+    m.setPersonName(c.text);
+    return true;
+  }
+
+  void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _invite(AppModel m) async {
+    if (!await _askName(m)) return;
+    final hub = FriendsHub.instance;
+    final code = await hub.myCode();
+    if (!mounted) return;
+    if (code == null) return _say('Serve la connessione a internet.');
+    await SharePlus.instance.share(ShareParams(text: hub.inviteText(code)));
+  }
+
+  Future<void> _addByCode(AppModel m) async {
+    if (!await _askName(m)) return;
+    if (!mounted) return;
+    final c = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Codice di un amico', style: LF.sub22),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 7,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(hintText: 'ABC234', counterText: ''),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+          TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Aggiungi')),
+        ],
+      ),
+    );
+    if (code == null) return;
+    final err = await FriendsHub.instance.add(code);
+    if (!mounted) return;
+    _say(err ?? 'Aggiunto. La sua isola è nella lista.');
+  }
+
+  Future<void> _manage(Friend f, String action) async {
+    final block = action == 'block';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(block ? 'Bloccare ${f.name}?' : 'Togliere ${f.name}?', style: LF.sub22),
+        content: Text(
+            block
+                ? 'Sparisce dalla lista e non può più aggiungerti con il tuo codice. Non riceve nessun avviso.'
+                : 'Sparisce dalla lista, e tu dalla sua. Potete aggiungervi di nuovo con il codice.',
+            style: LF.body15),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(block ? 'Blocca' : 'Togli')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final done = await FriendsHub.instance.remove(f, block: block);
+    if (mounted && !done) _say('Non riuscito. Riprova tra poco.');
+  }
+
+  Widget _friendsSheet(AppModel m) => ListenableBuilder(
+        listenable: FriendsHub.instance,
+        builder: (context, _) {
+          final list = FriendsHub.instance.friends;
+          return _sheet(title: 'Amici', height: 440, children: [
+            const Text('Nessuna classifica. Passi a trovarli, e a chi si è fermato puoi chiedere di tornare.', style: LF.note13),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: InkButton('Invita', height: 44, onPressed: () => _invite(m))),
+              const SizedBox(width: 8),
+              Expanded(child: InkOutlineButton('Ho un codice', height: 44, onPressed: () => _addByCode(m))),
+            ]),
+            if (m.inviteCode.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('Il tuo codice: ${m.inviteCode}', style: LF.note13.copyWith(color: LF.ink)),
+            ],
+            const SizedBox(height: 12),
+            const Divider(height: 2, thickness: 2, color: LF.ink),
+            Expanded(
+                child: ListView(padding: EdgeInsets.zero, children: [
+            if (list.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 18),
+                child: Text('Ancora nessuno. Manda il tuo codice: chi lo inserisce compare qui, e tu da lui.',
+                    style: LF.body15),
+              ),
+            for (final f in list)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: LF.line))),
+                child: Row(children: [
+                  Bruno(
+                      pose: f.stopped ? BrunoPose.esausto : BrunoPose.felice,
+                      fade: f.status == FriendStatus.idle ? .6 : f.stopped ? .9 : 0,
+                      size: 52),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(f.title, style: const TextStyle(fontFamily: LF.font, fontSize: 16, fontWeight: FontWeight.w800)),
+                      Text(f.line, style: LF.note13),
+                    ]),
+                  ),
+                  InkOutlineButton('Visita', height: 40, onPressed: () => setState(() {
+                        visit = f;
+                        nudgeNote = null;
+                        sheet = _Sheet.none;
+                        mode = _Mode.none;
+                        selected = null;
+                      })),
+                  PopupMenuButton<String>(
+                    tooltip: 'Altro',
+                    onSelected: (a) => _manage(f, a),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'remove', child: Text('Togli dagli amici')),
+                      PopupMenuItem(value: 'block', child: Text('Blocca')),
+                    ],
+                  ),
                 ]),
               ),
-              InkOutlineButton('Visita', height: 40, onPressed: () => setState(() {
-                    visit = f;
-                    sheet = _Sheet.none;
-                    mode = _Mode.none;
-                    selected = null;
-                  })),
-            ]),
-          ),
-      ]);
+                ]),
+            ),
+          ]);
+        },
+      );
 }
 
 class _ShopCard extends StatelessWidget {

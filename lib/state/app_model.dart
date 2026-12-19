@@ -9,7 +9,6 @@ import '../art/bruno.dart';
 import '../core/activity.dart';
 import '../core/economy.dart';
 import 'bruno_lines.dart';
-import 'friends.dart';
 
 class Placed {
   Placed(this.id, this.k, this.u, this.v, this.f);
@@ -92,12 +91,19 @@ class AppModel extends ChangeNotifier {
   bool bonusDone = true;
   bool openShopOnIsland = false;
 
-  // --- friends
-  Map<String, int> nudgedOn = {};
+  // --- account (anonymous, made only when needed)
+  String personName = '';
+  String inviteCode = '';
+  String shareToken = '';
+  bool backupOn = false;
 
   // --- home screen widget invite, as Duolingo does it
   bool widgetAdded = false;
   int widgetInvites = 0;
+
+  /// Anonymous analytics hook (set by the app; nothing in tests).
+  static void Function(String name, Map<String, Object> params)? onEvent;
+  void _event(String name, [Map<String, Object> params = const {}]) => onEvent?.call(name, params);
 
   /// Last thing that happened, for the logs.
   String log = '';
@@ -295,6 +301,7 @@ class AppModel extends ChangeNotifier {
 
   /// The widget screen of the reward flow was shown.
   void widgetInviteSeen({required bool added}) {
+    _event('widget_invite', {'added': added ? 1 : 0});
     widgetInvites += 1;
     if (added) widgetAdded = true;
     _changed();
@@ -354,6 +361,7 @@ class AppModel extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   void openChest() {
+    _event('chest_open', {'day': rewardDay});
     if (chestDone) return;
     final g = chestRoll(rewardDay);
     chestGot = g;
@@ -402,6 +410,7 @@ class AppModel extends ChangeNotifier {
   }
 
   void _endReward() {
+    _event('reward_done', {'day': rewardDay});
     final w = wonderUnlockedOn(rewardDay);
     openShopOnIsland = reward.contains(RewardStep.mile) && w != null && !owns(w.key) && plates >= w.price;
     reward = [];
@@ -430,6 +439,7 @@ class AppModel extends ChangeNotifier {
     if (fromInventory == null) {
       if (!canBuy(item: item, plates: plates, day: totalDays, owned: wonders.contains(item) && owns(k))) return null;
       plates -= item.price;
+      _event(wonders.contains(item) ? 'wonder_bought' : 'piece_bought', {'piece': k, 'day': totalDays});
       log = '${item.name} sull’isola, ${item.price} piastre spese. Ne restano $plates.';
     } else {
       inventory.removeAt(fromInventory);
@@ -486,19 +496,42 @@ class AppModel extends ChangeNotifier {
   }
 
   // -------------------------------------------------------------------------
-  // Friends
+  // Account
   // -------------------------------------------------------------------------
 
-  int nudgeDaysLeft(String friendId) {
-    final sent = nudgedOn[friendId];
-    if (sent == null) return 0;
-    return (sent + 3 - dayIndex).clamp(0, 3);
+  /// The name friends see.
+  void setPersonName(String n) {
+    final t = n.trim();
+    personName = t.length > 20 ? t.substring(0, 20) : t;
+    _changed();
   }
 
-  void nudge(Friend f) {
-    if (nudgeDaysLeft(f.id) > 0) return;
-    nudgedOn[f.id] = dayIndex;
-    log = 'Messaggio mandato a ${f.name}. Il prossimo tra 3 giorni.';
+  void setInviteCode(String c) {
+    inviteCode = c;
+    _changed();
+  }
+
+  void setShareToken(String t) {
+    shareToken = t;
+    _changed();
+  }
+
+  void setBackup(bool on) {
+    backupOn = on;
+    _changed();
+  }
+
+  /// The account was deleted: the island stays on the phone.
+  void forgetAccount() {
+    inviteCode = '';
+    shareToken = '';
+    backupOn = false;
+    _changed();
+  }
+
+  /// A backup restored from the server replaces everything on this phone.
+  void restoreBackup(Map<String, dynamic> j) {
+    restore(j);
     _changed();
   }
 
@@ -600,6 +633,10 @@ class AppModel extends ChangeNotifier {
         'streak': streak,
         'freezes': freezes,
         'idle': idle,
+        'personName': personName,
+        'inviteCode': inviteCode,
+        'shareToken': shareToken,
+        'backupOn': backupOn,
         'plates': plates,
         'history': history,
         'placed': placed.map((p) => p.toJson()).toList(),
@@ -619,7 +656,6 @@ class AppModel extends ChangeNotifier {
             : {'plates': chestGot!.plates, 'decoration': chestGot!.decoration},
         'bonusDone': bonusDone,
         'openShopOnIsland': openShopOnIsland,
-        'nudgedOn': nudgedOn,
         'widgetAdded': widgetAdded,
         'widgetInvites': widgetInvites,
         'log': log,
@@ -642,6 +678,10 @@ class AppModel extends ChangeNotifier {
     streak = g('streak', 0);
     freezes = g('freezes', 0);
     idle = g('idle', 0);
+    personName = g('personName', '');
+    inviteCode = g('inviteCode', '');
+    shareToken = g('shareToken', '');
+    backupOn = g('backupOn', false);
     plates = g('plates', 0);
     history = List<String>.from(g<List>('history', const []));
     placed = [for (final p in g<List>('placed', const [])) Placed.fromJson(Map<String, dynamic>.from(p as Map))];
@@ -664,7 +704,6 @@ class AppModel extends ChangeNotifier {
         : null;
     bonusDone = g('bonusDone', true);
     openShopOnIsland = g('openShopOnIsland', false);
-    nudgedOn = Map<String, int>.from(g<Map>('nudgedOn', const {}));
     widgetAdded = g('widgetAdded', false);
     widgetInvites = g('widgetInvites', 0);
     log = g('log', '');

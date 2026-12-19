@@ -6,12 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import '../core/economy.dart';
 
 /// How many people walk on the island: more as it grows.
-int walkersFor(int days) => days <= 0 ? 0 : math.min(2 + days ~/ 15, 12);
+/// At night most people go home: one in five stays out.
+int walkersFor(int days, {double night = 0}) {
+  if (days <= 0) return 0;
+  final n = math.min(2 + days ~/ 15, 12);
+  return (n * (1 - .8 * night.clamp(0.0, 1.0))).round().clamp(night >= 1 ? 1 : 0, n);
+}
 
 /// Small people walking the roads, from lot centre to lot centre.
 class IslandWalkers extends StatefulWidget {
-  const IslandWalkers({super.key, required this.days});
+  const IslandWalkers({super.key, required this.days, this.night = 0});
   final int days;
+  final double night;
   @override
   State<IslandWalkers> createState() => _IslandWalkersState();
 }
@@ -42,7 +48,10 @@ class _IslandWalkersState extends State<IslandWalkers> with SingleTickerProvider
   @override
   void didUpdateWidget(covariant IslandWalkers old) {
     super.didUpdateWidget(old);
-    if (islandSide(old.days) != islandSide(widget.days) || walkersFor(old.days) != walkersFor(widget.days)) _build();
+    if (islandSide(old.days) != islandSide(widget.days) ||
+        walkersFor(old.days, night: old.night) != walkersFor(widget.days, night: widget.night)) {
+      _build();
+    }
   }
 
   void _build() {
@@ -54,7 +63,7 @@ class _IslandWalkersState extends State<IslandWalkers> with SingleTickerProvider
     ];
     _walkers.clear();
     if (_roads.isEmpty) return;
-    for (var k = 0; k < walkersFor(widget.days); k++) {
+    for (var k = 0; k < walkersFor(widget.days, night: widget.night); k++) {
       final s = _roads[_rng.nextInt(_roads.length)];
       _walkers.add(_Walker(s, _nextFrom(s, null), _shirts[k % _shirts.length])..t = _rng.nextDouble());
     }
@@ -131,32 +140,176 @@ class _WalkersPainter extends CustomPainter {
   bool shouldRepaint(_WalkersPainter old) => true;
 }
 
-/// Light by the real hour: full day 8–17, warm at sunrise and sunset, blue at night.
-List<double> daylightMatrix(double hour) {
-  double mix(double a, double b, double t) => a + (b - a) * t.clamp(0.0, 1.0);
-  // night (r, g, b scale) and warm (sunset) tints
-  const day = (1.0, 1.0, 1.0), warm = (1.05, .86, .72), night = (.42, .5, .78);
-  (double, double, double) c;
-  if (hour >= 8 && hour < 17) {
-    c = day;
-  } else if (hour >= 17 && hour < 19) {
-    final t = (hour - 17) / 2;
-    c = (mix(day.$1, warm.$1, t), mix(day.$2, warm.$2, t), mix(day.$3, warm.$3, t));
-  } else if (hour >= 19 && hour < 21) {
-    final t = (hour - 19) / 2;
-    c = (mix(warm.$1, night.$1, t), mix(warm.$2, night.$2, t), mix(warm.$3, night.$3, t));
-  } else if (hour >= 6 && hour < 8) {
-    final t = (hour - 6) / 2;
-    c = (mix(night.$1, day.$1, t), mix(night.$2, day.$2, t), mix(night.$3, day.$3, t));
-  } else {
-    c = night;
-  }
-  return [
-    c.$1, 0, 0, 0, 0, //
-    0, c.$2, 0, 0, 0,
-    0, 0, c.$3, 0, 0,
-    0, 0, 0, 1, 0,
-  ];
+// ---------------------------------------------------------------------------
+// Day and night by the real hour
+// ---------------------------------------------------------------------------
+
+double _ramp(double x, double a, double b) => ((x - a) / (b - a)).clamp(0.0, 1.0);
+
+/// 0 in full day (8–18), 1 in full night (21:30–6), smooth at dusk and dawn.
+double nightness(double hour) {
+  if (hour >= 8 && hour < 18) return 0;
+  if (hour >= 18 && hour < 21.5) return _ramp(hour, 18, 21.5);
+  if (hour >= 6 && hour < 8) return 1 - _ramp(hour, 6, 8);
+  return 1;
 }
 
-bool isDaylight(double hour) => hour >= 8 && hour < 17;
+/// Warm light of sunset and sunrise: peaks around 18:45 and 6:45.
+double warmth(double hour) {
+  double bump(double c, double w) => (1 - ((hour - c).abs() / w)).clamp(0.0, 1.0);
+  return math.max(bump(18.75, 1.9), bump(6.75, 1.1));
+}
+
+double hourNow() {
+  final n = DateTime.now();
+  return n.hour + n.minute / 60;
+}
+
+Color _mix(Color a, Color b, double t) => Color.lerp(a, b, t.clamp(0.0, 1.0))!;
+
+/// The whole scene at a given hour: sky, header, text, stars.
+class SkyLook {
+  SkyLook(this.hour, List<int> daySky)
+      : night = nightness(hour),
+        warm = warmth(hour) {
+    const nightTop = Color(0xFF070F24), nightMid = Color(0xFF15254A), nightLow = Color(0xFF0C1630);
+    const warmTop = Color(0xFF5B6FB8), warmMid = Color(0xFFF5A06A), warmLow = Color(0xFFFFD9B0);
+    // day -> sunset -> blue hour -> night
+    const blueTop = Color(0xFF223476), blueMid = Color(0xFF5E5A9E), blueLow = Color(0xFFC28E9A);
+    final dusk = (night * 2).clamp(0.0, 1.0), deep = ((night - .5) * 2).clamp(0.0, 1.0);
+    Color at(Color day, Color w, Color b, Color n) => _mix(_mix(_mix(day, w, warm), b, dusk), n, deep);
+    top = at(Color(daySky[0]), warmTop, blueTop, nightTop);
+    mid = at(Color(daySky[1]), warmMid, blueMid, nightMid);
+    low = at(const Color(0xFFFFFFFF), warmLow, blueLow, nightLow);
+  }
+
+  final double hour, night, warm;
+  late final Color top, mid, low;
+
+  bool get dark => top.computeLuminance() < .3;
+  Color get text => dark ? const Color(0xFFF2F4FA) : const Color(0xFF0E0E0E);
+  Color get textSoft => dark ? const Color(0xFFA9B4D0) : const Color(0xFF6E6E6E);
+
+  /// Header fade colour (behind the title).
+  Color get header => _mix(const Color(0xFFFFFFFF), top, night);
+
+  /// Colour filter for the island itself.
+  List<double> get matrix {
+    const n = (.40, .48, .80), w = (1.06, .86, .72);
+    double ch(int i) {
+      final d = 1.0, wc = [w.$1, w.$2, w.$3][i], nc = [n.$1, n.$2, n.$3][i];
+      final day = d + (wc - d) * warm * (1 - night);
+      return day + (nc - day) * night;
+    }
+
+    return [
+      ch(0), 0, 0, 0, 0, //
+      0, ch(1), 0, 0, 0,
+      0, 0, ch(2), 0, 0,
+      0, 0, 0, 1, 0,
+    ];
+  }
+
+  bool get tinted => night > 0 || warm > 0;
+}
+
+/// Stars and moon behind the island; they fade in with the night.
+class NightSky extends StatelessWidget {
+  const NightSky({super.key, required this.night, this.moonTop = 150});
+  final double night;
+  final double moonTop;
+  @override
+  Widget build(BuildContext context) => night <= 0
+      ? const SizedBox.shrink()
+      : IgnorePointer(child: CustomPaint(painter: _StarsPainter(night, moonTop), size: Size.infinite));
+}
+
+class _StarsPainter extends CustomPainter {
+  _StarsPainter(this.night, this.moonTop);
+  final double night, moonTop;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = math.Random(7);
+    final p = Paint();
+    for (var i = 0; i < 90; i++) {
+      final x = r.nextDouble() * size.width, y = r.nextDouble() * size.height * .62;
+      final s = r.nextDouble();
+      p.color = Color.fromRGBO(255, 255, 255, (night * night * (.35 + .65 * s) * (1 - y / (size.height * .7))).clamp(0, 1));
+      canvas.drawRect(Rect.fromCenter(center: Offset(x, y), width: s > .85 ? 2.5 : 1.5, height: s > .85 ? 2.5 : 1.5), p);
+    }
+    // the moon rises when it is dark enough
+    final moon = ((night - .55) / .45).clamp(0.0, 1.0);
+    if (moon <= 0) return;
+    final c = Offset(size.width - 64, moonTop);
+    p.shader = RadialGradient(colors: [
+      Color.fromRGBO(255, 244, 214, .28 * moon),
+      const Color(0x00FFF4D6),
+    ]).createShader(Rect.fromCircle(center: c, radius: 70));
+    canvas.drawCircle(c, 70, p);
+    p.shader = null;
+    p.color = Color.fromRGBO(255, 246, 222, moon);
+    canvas.drawCircle(c, 17, p);
+  }
+
+  @override
+  bool shouldRepaint(_StarsPainter old) => old.night != night || old.moonTop != moonTop;
+}
+
+/// Lights of the village at night: street lamps, windows, the lighthouse.
+/// Drawn above the darkened island so they stay bright.
+class VillageLights extends StatelessWidget {
+  const VillageLights({super.key, required this.pieces, required this.night});
+  final List<({String k, double left, double top, double w, double h, double groundX, double groundY})> pieces;
+  final double night;
+  @override
+  Widget build(BuildContext context) =>
+      IgnorePointer(child: CustomPaint(painter: _LightsPainter(pieces, night), size: Size.infinite));
+}
+
+const _lit = {
+  'casa', 'casab', 'cubo', 'palestra', 'castello', 'grattacielo', 'tempio', 'mulino', 'arena', 'velodromo', 'ruota',
+};
+
+class _LightsPainter extends CustomPainter {
+  _LightsPainter(this.pieces, this.night);
+  final List<({String k, double left, double top, double w, double h, double groundX, double groundY})> pieces;
+  final double night;
+
+  void _glow(Canvas c, Offset at, double r, Color col, double a) {
+    final p = Paint()
+      ..shader = RadialGradient(colors: [col.withValues(alpha: a), col.withValues(alpha: 0)])
+          .createShader(Rect.fromCircle(center: at, radius: r));
+    c.drawCircle(at, r, p);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const warm = Color(0xFFFFD27A);
+    final g = night.clamp(0.0, 1.0);
+    if (g <= 0) return;
+    for (final p in pieces) {
+      switch (p.k) {
+        case 'lampione':
+          // pool of light on the ground, then the bulb
+          canvas.save();
+          canvas.translate(p.groundX, p.groundY);
+          canvas.scale(1, .5);
+          _glow(canvas, Offset.zero, 34, warm, .45 * g);
+          canvas.restore();
+          _glow(canvas, Offset(p.left + p.w / 2, p.top + 6), 16, warm, .9 * g);
+        case 'faro':
+          _glow(canvas, Offset(p.left + p.w / 2, p.top + 14), 46, const Color(0xFFFFF1B8), .8 * g);
+        case 'fontana':
+          _glow(canvas, Offset(p.left + p.w / 2, p.top + p.h * .55), 40, const Color(0xFF9FD8FF), .35 * g);
+        default:
+          if (_lit.contains(p.k)) {
+            _glow(canvas, Offset(p.left + p.w / 2, p.top + p.h * .6), math.max(p.w, p.h) * .42, warm, .38 * g);
+          }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LightsPainter old) => true;
+}

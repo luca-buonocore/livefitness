@@ -1,0 +1,60 @@
+rules_version = '2';
+
+// Location never reaches the server: only the island, the day count and
+// whether today is done.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // What friends see. Readable by signed-in users who know the uid
+    // (only friends get it, through the server); written by the owner.
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow write: if me(uid)
+        && request.resource.data.keys().hasOnly(
+             ['name', 'isle', 'days', 'style', 'placed', 'day', 'idle', 'doneToday', 'updatedAt'])
+        && request.resource.data.days is int
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.isle is string && request.resource.data.isle.size() <= 22
+        && request.resource.data.placed is list && request.resource.data.placed.size() <= 400;
+    }
+
+    // Backup, push token, recovery code hash: the owner only.
+    match /private/{uid} {
+      allow read: if me(uid);
+      // the block list is the server's: the app cannot change it
+      allow create: if me(uid) && !('blocked' in request.resource.data);
+      allow update: if me(uid)
+        && request.resource.data.get('blocked', []) == resource.data.get('blocked', []);
+      allow delete: if false;
+      // the friends list is written only by the server (Cloud Functions)
+      match /friends/{fid} {
+        allow read: if me(uid);
+        allow write: if false;
+      }
+    }
+
+    // Invite codes: anyone signed in can check one exists; created once,
+    // never changed.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid']);
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Read-only island links: public, written by the owner.
+    match /shares/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+  }
+}

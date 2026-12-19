@@ -145,6 +145,8 @@ class IslandViewState extends State<IslandView> {
           return z(a) - z(b);
         });
 
+      final look = SkyLook(widget.hour ?? hourNow(), widget.style.sky);
+      final night = widget.moveMode ? 0.0 : look.night;
       Widget world = SizedBox(
         key: _worldKey,
         width: worldW,
@@ -159,7 +161,8 @@ class IslandViewState extends State<IslandView> {
               ),
             ),
           ),
-          if (widget.people && !widget.grey && !widget.moveMode) Positioned.fill(child: IslandWalkers(days: widget.days)),
+          if (widget.people && !widget.grey && !widget.moveMode)
+            Positioned.fill(child: IslandWalkers(days: widget.days, night: night)),
           for (final p in items) _piece(p),
         ]),
       );
@@ -176,10 +179,15 @@ class IslandViewState extends State<IslandView> {
         child: world,
       );
 
-      final now = DateTime.now();
-      final h = widget.hour ?? now.hour + now.minute / 60;
-      if (!isDaylight(h) && !widget.moveMode) {
-        world = ColorFiltered(colorFilter: ColorFilter.matrix(daylightMatrix(h)), child: world);
+      if (look.tinted && !widget.moveMode) {
+        world = SizedBox(
+          width: worldW,
+          height: worldH,
+          child: Stack(clipBehavior: Clip.none, children: [
+            ColorFiltered(colorFilter: ColorFilter.matrix(look.matrix), child: world),
+            if (!widget.grey) Positioned.fill(child: VillageLights(pieces: _lightSpots(items), night: night)),
+          ]),
+        );
       }
 
       if (widget.grey) {
@@ -205,6 +213,18 @@ class IslandViewState extends State<IslandView> {
       );
     });
   }
+
+  List<({String k, double left, double top, double w, double h, double groundX, double groundY})> _lightSpots(
+          List<Placed> items) =>
+      [
+        for (final p in items)
+          if (pieceAnchor[p.k] != null)
+            (() {
+              final a = pieceAnchor[p.k]!, sz = pieceSize[p.k]!;
+              final cx = gridX(p.u, p.v), cy = gridTop + (p.u + p.v + p.f) * tileH;
+              return (k: p.k, left: cx - a.dx, top: cy - a.dy, w: sz.width, h: sz.height, groundX: cx, groundY: cy);
+            })(),
+      ];
 
   Widget _piece(Placed p) {
     final dragging = p.id == widget.selectedId && widget.ghost != null;

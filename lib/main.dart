@@ -5,12 +5,16 @@ import 'screens/island_screen.dart';
 import 'screens/onboarding.dart';
 import 'screens/reward_flow.dart';
 import 'screens/today.dart';
+import 'services/cloud.dart';
 import 'services/sync.dart';
 import 'state/app_model.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Cloud.instance.init();
   final model = await AppModel.load();
+  model.clock = Cloud.instance.now; // server time once known
+  AppModel.onEvent = Cloud.instance.log;
   final sync = AppSync(model);
   runApp(LiveFitnessApp(model: model, sync: sync));
   await sync.start();

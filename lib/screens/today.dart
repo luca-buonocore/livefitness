@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../state/app_model.dart';
 import 'history_screen.dart';
 import 'island_screen.dart';
+import 'settings_screen.dart';
 
 class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key});
@@ -35,6 +36,11 @@ class TodayScreen extends StatelessWidget {
                 ]),
               ),
               _PlatesChip(plates: m.plates),
+              IconButton(
+                tooltip: 'Impostazioni',
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+                icon: const Icon(Icons.settings_outlined),
+              ),
             ]),
             const SizedBox(height: 18),
             Row(children: [

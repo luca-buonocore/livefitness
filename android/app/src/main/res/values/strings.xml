@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Il numero dei giorni, Bruno e quanto manca a oggi.</string>
+    <color name="live_green">#0F8A4F</color>
 </resources>

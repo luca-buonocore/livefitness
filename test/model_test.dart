@@ -110,17 +110,18 @@ void main() {
     expect(m.plates, plates);
   });
 
-  test('chiedi di tornare: bloccato per 3 giorni', () {
-    final m = AppModel.memory();
-    const id = 'sara';
-    expect(m.nudgeDaysLeft(id), 0);
-    m.nudgedOn[id] = m.dayIndex;
-    expect(m.nudgeDaysLeft(id), 3);
-    m.nextDay();
-    m.nextDay();
-    expect(m.nudgeDaysLeft(id), 1);
-    m.nextDay();
-    expect(m.nudgeDaysLeft(id), 0);
+  test('account: nome, codice e backup restano salvati', () {
+    final m = AppModel.memory()
+      ..setPersonName('  Luca  ')
+      ..setInviteCode('ABC234')
+      ..setBackup(true);
+    final r = AppModel.memory()..restore(m.toJson());
+    expect(r.personName, 'Luca');
+    expect(r.inviteCode, 'ABC234');
+    expect(r.backupOn, isTrue);
+    r.forgetAccount();
+    expect(r.inviteCode, isEmpty);
+    expect(r.backupOn, isFalse);
   });
 }
 

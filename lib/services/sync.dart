@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import '../core/activity.dart';
 import '../state/app_model.dart';
 import 'background.dart';
+import 'cloud.dart';
+import 'friends_hub.dart';
 import 'health_steps.dart';
 import 'notify.dart';
 import 'store.dart';
@@ -26,6 +28,7 @@ class AppSync with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     await Notify.instance.init();
     await HealthSteps.instance.check();
+    await FriendsHub.instance.start(model);
     if (model.onboarded) await Background.instance.start();
     await run();
     _tick();
@@ -38,6 +41,7 @@ class AppSync with WidgetsBindingObserver {
 
   /// After the onboarding: start counting.
   Future<void> startTracking() async {
+    Cloud.instance.log('onboarding_done');
     await Background.instance.start();
     await run();
   }
@@ -59,8 +63,10 @@ class AppSync with WidgetsBindingObserver {
     _running = true;
     try {
       await store.reload();
-      final now = DateTime.now();
+      await Cloud.instance.syncTime();
+      final now = Cloud.instance.now();
       final key = dayKey(now);
+      final daysBefore = model.totalDays;
       final h = await HealthSteps.instance.today(now: now);
       if (h != null) await store.saveReading(DayReading(key, steps: h));
       final all = store.readings();
@@ -82,6 +88,9 @@ class AppSync with WidgetsBindingObserver {
         await Notify.instance.scheduleDrama(model.idleProjection(), now: now);
       }
       if (!wasCounted || model.todayCounted) await WidgetSync.update(model);
+      if (model.totalDays > daysBefore) Cloud.instance.log('day_active', {'day': model.totalDays, 'streak': model.streak});
+      await Cloud.instance.publish(model);
+      FriendsHub.instance.tick();
     } catch (e) {
       debugPrint('sync: $e');
     } finally {

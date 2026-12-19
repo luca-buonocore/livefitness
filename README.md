@@ -75,3 +75,44 @@ I file ci sono già; Xcode deve solo collegarli.
 ## Android
 
 `minSdk` 26. Il widget si aggiunge dall'invito nel flusso premio (un tocco) o dal launcher. Health Connect va installato sui telefoni con Android 13 o meno.
+
+## Firebase (amici, backup, push, statistiche, crash)
+
+I file di configurazione **non sono nel repo** (è pubblico). Dopo il clone:
+
+- `android/app/google-services.json`
+- `ios/Runner/GoogleService-Info.plist` (in Xcode: trascinalo nel target Runner)
+
+Server: Cloud Functions in `functions/`, regole in `firestore.rules`, pagina web (isola in sola lettura e inviti) da `lib/main_viewer.dart`. Si pubblica dal computer, una volta e a ogni modifica del server:
+
+```bash
+npm install -g firebase-tools
+```
+
+```bash
+firebase login
+```
+
+```bash
+cd functions && npm install && cd ..
+```
+
+```bash
+flutter build web -t lib/main_viewer.dart --no-web-resources-cdn
+```
+
+```bash
+firebase deploy
+```
+
+| Funzione | Cosa fa |
+|---|---|
+| `now` | ora del server: la giornata si chiude con questa, non con l'orologio del telefono |
+| `addFriend` | aggiunge un amico con il codice, da tutte e due le parti |
+| `nudge` | "Chiedi a X di tornare": una push, poi 3 giorni di blocco |
+| `removeFriend` | toglie un amico; con `block` non può più aggiungerti |
+| `friendBack` | quando un amico fermo da almeno 2 giorni riprende, avvisa i suoi amici |
+| `claimBackup` | ripristina il backup su un telefono nuovo con il codice di ripristino |
+| `deleteAccount` | cancella account e dati dal server |
+
+Le push arrivano sempre su Android. Su iPhone servono l'account Apple Developer e la chiave APNs caricata su Firebase; senza, i solleciti si vedono all'apertura dell'app.
