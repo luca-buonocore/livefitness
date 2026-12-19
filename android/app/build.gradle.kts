@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.live.livefitness"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // androidx.core 1.19 (Health Connect, widget)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
