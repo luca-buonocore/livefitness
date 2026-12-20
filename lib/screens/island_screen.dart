@@ -48,6 +48,7 @@ class _IslandScreenState extends State<IslandScreen> {
   (int, int)? dropLot;
   String? tip;
   int spent = 0, spentKey = 0;
+  bool drawerOpen = true;
 
   /// The light follows the clock: repaint every minute.
   late final Timer _clock = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -161,7 +162,9 @@ class _IslandScreenState extends State<IslandScreen> {
       }
     }
 
-    const panelH = 300.0;
+    const openH = 318.0, closedH = 92.0;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final panelH = (fr != null ? 300.0 : drawerOpen ? openH : closedH) + (fr != null ? 0 : bottomPad);
     final top = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
@@ -378,7 +381,9 @@ class _IslandScreenState extends State<IslandScreen> {
             ),
 
           // zoom
-          Positioned(
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
             right: 16,
             bottom: panelH + 16,
             child: Column(children: [
@@ -391,12 +396,23 @@ class _IslandScreenState extends State<IslandScreen> {
           ),
 
           // bottom panel
-          Positioned(
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
             left: 0,
             right: 0,
             bottom: 0,
             height: panelH,
-            child: fr == null ? _drawer(m) : _visitPanel(m, fr),
+            child: fr == null
+                ? ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: openH + bottomPad,
+                      maxHeight: openH + bottomPad,
+                      child: _drawer(m),
+                    ),
+                  )
+                : _visitPanel(m, fr),
           ),
 
           if (sheet == _Sheet.style) _styleSheet(m),
@@ -508,6 +524,11 @@ class _IslandScreenState extends State<IslandScreen> {
     });
   }
 
+  void _setDrawer(bool open) {
+    if (open == drawerOpen) return;
+    setState(() => drawerOpen = open);
+  }
+
   void _tapTile(String k, int? inv, String? why) => setState(() {
         if (why != null) {
           tip = why;
@@ -558,6 +579,7 @@ class _IslandScreenState extends State<IslandScreen> {
         onDragStart: can ? (g) => _dragStart(m, k, inv, g) : null,
         onDragUpdate: (g) => _dragMove(m, g),
         onDragEnd: () => _dragEnd(m),
+        onPullDown: () => _setDrawer(false),
       ));
     }
 
@@ -587,9 +609,42 @@ class _IslandScreenState extends State<IslandScreen> {
 
     return Container(
       decoration: const BoxDecoration(color: LF.white, border: Border(top: BorderSide(color: LF.ink, width: 2))),
-      padding: EdgeInsets.fromLTRB(0, 12, 0, 12 + MediaQuery.paddingOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(0, 0, 0, 12 + MediaQuery.paddingOf(context).bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
+        // handle: tap or pull to open and close the drawer
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _setDrawer(!drawerOpen),
+          onVerticalDragEnd: (d) {
+            final vy = d.primaryVelocity ?? 0;
+            if (vy > 50) _setDrawer(false);
+            if (vy < -50) _setDrawer(true);
+          },
+          child: Semantics(
+            button: true,
+            label: drawerOpen ? 'Chiudi il cassetto' : 'Apri il cassetto',
+            excludeSemantics: true,
+            child: SizedBox(
+              height: 22,
+              child: Center(
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 40, height: 5, color: const Color(0xFFBDBDBD)),
+                  const SizedBox(width: 6),
+                  Icon(drawerOpen ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
+                      size: 18, color: const Color(0xFF8A8A8A)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onVerticalDragEnd: (d) {
+            final vy = d.primaryVelocity ?? 0;
+            if (vy > 50) _setDrawer(false);
+            if (vy < -50) _setDrawer(true);
+          },
+          child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(children: [
             Expanded(
@@ -616,6 +671,7 @@ class _IslandScreenState extends State<IslandScreen> {
                           mode = mode == _Mode.move ? _Mode.none : _Mode.move;
                         })),
           ]),
+        ),
         ),
         const SizedBox(height: 12),
         SingleChildScrollView(
@@ -802,7 +858,7 @@ class _Chip extends StatelessWidget {
 }
 
 /// A piece in the drawer: drag it up onto the island, or tap it.
-class _DrawerTile extends StatelessWidget {
+class _DrawerTile extends StatefulWidget {
   const _DrawerTile({
     required this.k,
     required this.label,
@@ -814,6 +870,7 @@ class _DrawerTile extends StatelessWidget {
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
+    required this.onPullDown,
   });
   final String k, label;
   final bool coin, dim, hot, dragging;
@@ -821,9 +878,20 @@ class _DrawerTile extends StatelessWidget {
   final void Function(Offset global)? onDragStart;
   final void Function(Offset global) onDragUpdate;
   final VoidCallback onDragEnd;
+  final VoidCallback onPullDown;
+
+  @override
+  State<_DrawerTile> createState() => _DrawerTileState();
+}
+
+class _DrawerTileState extends State<_DrawerTile> {
+  // the first movement decides: up takes the piece, down closes the drawer
+  bool? up;
 
   @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final k = w.k, label = w.label, coin = w.coin, dim = w.dim, hot = w.hot, dragging = w.dragging;
     final edge = dragging || hot ? LF.ink : LF.line;
     final it = catalog[k]!;
     // vertical drag only: sideways the drawer still scrolls
@@ -832,11 +900,29 @@ class _DrawerTile extends StatelessWidget {
       label: '${it.name}, $label${coin ? ' piastre' : ''}',
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: onTap,
-        onVerticalDragStart: onDragStart == null ? null : (d) => onDragStart!(d.globalPosition),
-        onVerticalDragUpdate: onDragStart == null ? null : (d) => onDragUpdate(d.globalPosition),
-        onVerticalDragEnd: onDragStart == null ? null : (_) => onDragEnd(),
-        onVerticalDragCancel: onDragStart == null ? null : onDragEnd,
+        onTap: w.onTap,
+        onVerticalDragStart: (_) => up = null,
+        onVerticalDragUpdate: (d) {
+          if (up == null) {
+            if (d.delta.dy == 0) return;
+            up = d.delta.dy < 0;
+            if (up! && w.onDragStart != null) {
+              w.onDragStart!(d.globalPosition);
+            } else if (!up!) {
+              w.onPullDown();
+            }
+            return;
+          }
+          if (up! && w.onDragStart != null) w.onDragUpdate(d.globalPosition);
+        },
+        onVerticalDragEnd: (_) {
+          if (up == true && w.onDragStart != null) w.onDragEnd();
+          up = null;
+        },
+        onVerticalDragCancel: () {
+          if (up == true && w.onDragStart != null) w.onDragEnd();
+          up = null;
+        },
         child: Opacity(
           opacity: dim ? .4 : dragging ? .35 : 1,
           child: Container(

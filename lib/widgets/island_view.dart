@@ -90,6 +90,13 @@ class IslandViewState extends State<IslandView> {
     return Offset(v.width / 2, i.top + (v.height - i.top - i.bottom) / 2);
   }
 
+  @override
+  void didUpdateWidget(IslandView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // the drawer opened or closed: centre the island in the space left
+    if (oldWidget.insets != widget.insets) fit();
+  }
+
   double _fitScale() {
     final v = _viewport!;
     final n = islandSide(widget.days);
