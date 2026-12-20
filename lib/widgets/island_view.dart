@@ -30,6 +30,7 @@ class IslandView extends StatefulWidget {
     this.selectedId,
     this.ghost,
     this.ghostOk = true,
+    this.drop,
     this.freshId,
     this.moveMode = false,
     this.grey = false,
@@ -50,6 +51,9 @@ class IslandView extends StatefulWidget {
   final String? selectedId;
   final (int, int)? ghost;
   final bool ghostOk;
+
+  /// A piece being dragged in from the drawer, drawn where it would land.
+  final ({String k, int u, int v, int f, bool ok})? drop;
   final String? freshId;
   final bool moveMode;
   final bool grey;
@@ -120,6 +124,9 @@ class IslandViewState extends State<IslandView> {
     return box?.globalToLocal(global);
   }
 
+  /// The lot under a point on screen, for pieces dragged in from outside.
+  (int, int)? lotAt(Offset global) => _lotAt(global);
+
   (int, int)? _lotAt(Offset global) {
     final w = _toWorld(global);
     if (w == null) return null;
@@ -164,6 +171,7 @@ class IslandViewState extends State<IslandView> {
           if (widget.people && !widget.grey && !widget.moveMode)
             Positioned.fill(child: IslandWalkers(days: widget.days, night: night)),
           for (final p in items) _piece(p),
+          if (widget.drop case final d?) _dropPiece(d),
         ]),
       );
 
@@ -225,6 +233,16 @@ class IslandViewState extends State<IslandView> {
               return (k: p.k, left: cx - a.dx, top: cy - a.dy, w: sz.width, h: sz.height, groundX: cx, groundY: cy);
             })(),
       ];
+
+  Widget _dropPiece(({String k, int u, int v, int f, bool ok}) d) {
+    final a = pieceAnchor[d.k]!;
+    final cx = gridX(d.u, d.v), cy = gridTop + (d.u + d.v + d.f) * tileH;
+    return Positioned(
+      left: cx - a.dx,
+      top: cy - a.dy - 8,
+      child: IgnorePointer(child: Opacity(opacity: d.ok ? .95 : .5, child: PieceArt(d.k))),
+    );
+  }
 
   Widget _piece(Placed p) {
     final dragging = p.id == widget.selectedId && widget.ghost != null;

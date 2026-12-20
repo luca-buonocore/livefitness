@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bruno.dart';
-import '../art/live_bruno.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
 import '../core/theme.dart';
@@ -16,7 +15,7 @@ import 'reward_flow.dart' show NameField;
 
 enum _Mode { none, place, move }
 
-enum _Sheet { none, shop, style }
+enum _Sheet { none, style }
 
 class IslandScreen extends StatefulWidget {
   const IslandScreen({super.key, this.inTab = false, this.visitOnly});
@@ -43,6 +42,13 @@ class _IslandScreenState extends State<IslandScreen> {
   String? nudgeNote;
   bool nudging = false;
 
+  // drag from the drawer
+  ({String k, int? inv})? drag;
+  Offset? dragAt;
+  (int, int)? dropLot;
+  String? tip;
+  int spent = 0, spentKey = 0;
+
   /// The light follows the clock: repaint every minute.
   late final Timer _clock = Timer.periodic(const Duration(minutes: 1), (_) {
     if (mounted) setState(() {});
@@ -66,7 +72,6 @@ class _IslandScreenState extends State<IslandScreen> {
     super.didChangeDependencies();
     final m = AppScope.read(context);
     if (m.openShopOnIsland) {
-      sheet = _Sheet.shop;
       tab = 'wonders';
       WidgetsBinding.instance.addPostFrameCallback((_) => m.consumeOpenShop());
     }
@@ -116,14 +121,30 @@ class _IslandScreenState extends State<IslandScreen> {
     final st = styleById(fr?.style ?? m.style);
     final ownHidden = fr == null && m.hidden;
     final friendHidden = fr != null && fr.status == FriendStatus.hidden;
-    final b = m.bruno;
     final look = SkyLook(hourNow(), st.sky);
     final ink = look.text;
 
     // lots to highlight
     var hl = const LotHighlight();
     var ghostOk = true;
-    if (fr == null && mode == _Mode.place && pick != null) {
+    ({String k, int u, int v, int f, bool ok})? drop;
+    if (fr == null && drag != null) {
+      final f = catalog[drag!.k]!.foot;
+      final free = _freeLots(m, f, null);
+      final d = dropLot;
+      if (d != null) {
+        final ok = m.canPlace(d.$1, d.$2, f);
+        drop = (k: drag!.k, u: d.$1, v: d.$2, f: f, ok: ok);
+        hl = ok
+            ? LotHighlight(ok: free)
+            : LotHighlight(ok: free, bad: {
+                for (var a = 0; a < f; a++)
+                  for (var c = 0; c < f; c++) (d.$1 + a) * 100 + d.$2 + c
+              });
+      } else {
+        hl = LotHighlight(ok: free);
+      }
+    } else if (fr == null && mode == _Mode.place && pick != null) {
       final foot = catalog[pick!.k]!.foot;
       hl = LotHighlight(ok: _freeLots(m, foot, null));
     } else if (fr == null && mode == _Mode.move && selected != null) {
@@ -140,7 +161,7 @@ class _IslandScreenState extends State<IslandScreen> {
       }
     }
 
-    const panelH = 296.0;
+    const panelH = 300.0;
     final top = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
@@ -170,6 +191,7 @@ class _IslandScreenState extends State<IslandScreen> {
                 selectedId: selected,
                 ghost: ghost,
                 ghostOk: ghostOk,
+                drop: drop,
                 freshId: fresh,
                 moveMode: fr == null && mode == _Mode.move,
                 grey: fr != null && fr.stopped,
@@ -331,6 +353,30 @@ class _IslandScreenState extends State<IslandScreen> {
               ),
             ),
 
+          if (fr == null && spent > 0)
+            Positioned(
+              right: 24,
+              top: top + 54,
+              child: IgnorePointer(
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(spentKey),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 1400),
+                  builder: (_, t, child) => Opacity(
+                    opacity: t < .7 ? 1 : (1 - t) / .3,
+                    child: Transform.translate(offset: Offset(0, 10 - 14 * t), child: child),
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(color: LF.white, border: Border.all(color: LF.greenDark, width: 2)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    child: Text('−$spent',
+                        style: const TextStyle(
+                            fontFamily: LF.font, fontSize: 15, fontWeight: FontWeight.w800, color: LF.greenDark)),
+                  ),
+                ),
+              ),
+            ),
+
           // zoom
           Positioned(
             right: 16,
@@ -350,11 +396,18 @@ class _IslandScreenState extends State<IslandScreen> {
             right: 0,
             bottom: 0,
             height: panelH,
-            child: fr == null ? _homePanel(m, b) : _visitPanel(m, fr),
+            child: fr == null ? _drawer(m) : _visitPanel(m, fr),
           ),
 
-          if (sheet == _Sheet.shop) _shopSheet(m),
           if (sheet == _Sheet.style) _styleSheet(m),
+
+          // the piece follows the finger until it is over the island
+          if (drag != null && dragAt != null && dropLot == null)
+            Positioned(
+              left: dragAt!.dx - 34,
+              top: dragAt!.dy - 92,
+              child: IgnorePointer(child: PieceThumb(drag!.k, box: 68)),
+            ),
         ]),
       ),
     );
@@ -401,78 +454,208 @@ class _IslandScreenState extends State<IslandScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
-  Widget _homePanel(AppModel m, BrunoState b) {
-    final s = m.streak, lvl = ladderLevel(s), next = daysToNextLevel(s);
+  // --- the drawer: pieces you drag onto the island
+
+  void _dragStart(AppModel m, String k, int? inv, Offset g) {
+    setState(() {
+      drag = (k: k, inv: inv);
+      mode = _Mode.none;
+      sheet = _Sheet.none;
+      selected = null;
+      ghost = null;
+      pick = null;
+      tip = null;
+    });
+    _dragMove(m, g);
+  }
+
+  void _dragMove(AppModel m, Offset g) {
+    final d = drag;
+    if (d == null) return;
+    final f = catalog[d.k]!.foot;
+    // the piece sits a little above the finger, so the finger does not hide it
+    final lot = _view.currentState?.lotAt(g - const Offset(0, 40));
+    (int, int)? at;
+    if (lot != null) {
+      final n = islandSide(m.totalDays), o = islandOffset(m.totalDays);
+      final u = lot.$1 - (f - 1), v = lot.$2 - (f - 1);
+      if (u >= o - 1 && v >= o - 1 && u + f <= o + n + 1 && v + f <= o + n + 1) at = (u, v);
+    }
+    setState(() {
+      dragAt = g;
+      dropLot = at;
+    });
+  }
+
+  void _dragEnd(AppModel m) {
+    final d = drag, at = dropLot;
+    String? id;
+    if (d != null && at != null) id = m.place(d.k, at.$1, at.$2, fromInventory: d.inv);
+    setState(() {
+      if (id != null) {
+        fresh = id;
+        if (d!.inv == null) {
+          spent = catalog[d.k]!.price;
+          spentKey++;
+        }
+        tip = null;
+      } else if (d != null && at != null) {
+        tip = 'Lì non ci sta. Lascialo su un lotto giallo.';
+      }
+      drag = null;
+      dragAt = null;
+      dropLot = null;
+    });
+  }
+
+  void _tapTile(String k, int? inv, String? why) => setState(() {
+        if (why != null) {
+          tip = why;
+          return;
+        }
+        // without dragging: tap a yellow lot, as before
+        pick = (k: k, inv: inv);
+        mode = _Mode.place;
+        sheet = _Sheet.none;
+        selected = null;
+        tip = null;
+      });
+
+  Widget _drawer(AppModel m) {
+    final s = m.streak;
     final d = m.totalDays;
     final nm = (d ~/ 10) * 10 + 10;
     final nc = d % 10 < 5 ? (d ~/ 10) * 10 + 5 : (d ~/ 10) * 10 + 15;
-    final goal = '${nc < nm ? 'Forziere tra ${giorni(nc - d)} · ' : ''}Traguardo tra ${giorni(nm - d)}'
-        '${nc > nm ? ' · forziere tra ${giorni(nc - d)}' : ''}';
-    return _panel(children: [
-      GestureDetector(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('$d',
-              style: const TextStyle(
-                  fontFamily: LF.font, fontSize: 40, fontWeight: FontWeight.w800, height: 1, letterSpacing: -1.2)),
-          const SizedBox(width: 10),
-          const Text('giorni di allenamento', style: TextStyle(fontFamily: LF.font, fontSize: 15, fontWeight: FontWeight.w700, color: LF.grey)),
-        ]),
-      ),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(
-          child: Text('Serie di ${giorni(s)} · ×${formatMult(multiplier(s))}',
-              style: const TextStyle(fontFamily: LF.font, fontSize: 15, fontWeight: FontWeight.w700)),
+    final next = nc < nm ? 'forziere tra ${giorni(nc - d)}' : 'traguardo tra ${giorni(nm - d)}';
+    final off = m.hidden;
+
+    final tabs = [
+      ('deco', 'Decorazioni'),
+      ('case', 'Case'),
+      ('wonders', 'Meraviglie'),
+      ('inv', 'Magazzino${m.inventory.isNotEmpty ? ' ${m.inventory.length}' : ''}'),
+    ];
+    final note = switch (tab) {
+      'deco' => 'Trascina un pezzo sull’isola. Costano poco: con una giornata ne prendi un paio.',
+      'case' => 'Trascina una casa su un lotto giallo. Una casa semplice costa una giornata.',
+      'wonders' => 'Una nuova ogni 10 giorni. Trascinala sull’isola quando hai le piastre.',
+      _ => m.inventory.isNotEmpty
+          ? 'Pezzi riposti o trovati nei forzieri. Rimetterli non costa niente.'
+          : 'Vuoto. Con Sposta puoi riporre qui un pezzo senza perderlo.',
+    };
+
+    final tiles = <Widget>[];
+    void add(String k, String label, {bool coin = false, String? why, int? inv, bool hot = false}) {
+      final can = why == null && !off;
+      tiles.add(_DrawerTile(
+        k: k,
+        label: label,
+        coin: coin,
+        dim: !can,
+        hot: hot,
+        dragging: drag?.k == k && drag?.inv == inv,
+        onTap: off ? null : () => _tapTile(k, inv, why),
+        onDragStart: can ? (g) => _dragStart(m, k, inv, g) : null,
+        onDragUpdate: (g) => _dragMove(m, g),
+        onDragEnd: () => _dragEnd(m),
+      ));
+    }
+
+    if (tab == 'inv') {
+      for (var n = 0; n < m.inventory.length; n++) {
+        add(m.inventory[n], 'Gratis', inv: n);
+      }
+    } else if (tab == 'wonders') {
+      for (final w in wondersForShop(m.owns)) {
+        final own = m.owns(w.key), open = d >= w.fromDay;
+        final why = own
+            ? '${w.name} è già tua.'
+            : !open
+                ? '${w.name} arriva al giorno ${w.fromDay}.'
+                : m.plates < w.price
+                    ? 'Per ${w.name} mancano ${w.price - m.plates} piastre.'
+                    : null;
+        add(w.key, own ? 'È tua' : open ? '${w.price}' : 'G. ${w.fromDay}',
+            coin: !own && open, why: why, hot: why == null);
+      }
+    } else {
+      for (final it in tab == 'deco' ? decorations : houses) {
+        add(it.key, '${it.price}',
+            coin: true, why: m.plates < it.price ? 'Per ${it.name} mancano ${it.price - m.plates} piastre.' : null);
+      }
+    }
+
+    return Container(
+      decoration: const BoxDecoration(color: LF.white, border: Border(top: BorderSide(color: LF.ink, width: 2))),
+      padding: EdgeInsets.fromLTRB(0, 12, 0, 12 + MediaQuery.paddingOf(context).bottom),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${giorni(d)} di allenamento',
+                    style: const TextStyle(fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w800)),
+                Text('Serie ×${formatMult(multiplier(s))} · $next',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LF.note13),
+              ]),
+            ),
+            InkOutlineButton('Stile', height: 38, pad: 10, size: 13,
+                selected: sheet == _Sheet.style, onPressed: off ? null : () => _setSheet(_Sheet.style)),
+            const SizedBox(width: 6),
+            InkOutlineButton('Sposta', height: 38, pad: 10, size: 13,
+                selected: mode == _Mode.move,
+                onPressed: off
+                    ? null
+                    : () => setState(() {
+                          sheet = _Sheet.none;
+                          pick = null;
+                          ghost = null;
+                          selected = null;
+                          tip = null;
+                          mode = mode == _Mode.move ? _Mode.none : _Mode.move;
+                        })),
+          ]),
         ),
-        Text(next != null ? '×${formatMult(ladderMults[lvl + 1])} tra ${giorni(next)}' : 'Al massimo',
-            style: LF.body15.copyWith(color: LF.grey)),
-      ]),
-      const SizedBox(height: 6),
-      Row(children: [
-        for (var i = 0; i < 4; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
-          Expanded(child: SizedBox(height: 8, child: ColoredBox(color: i <= lvl ? LF.green : LF.line))),
-        ],
-      ]),
-      const SizedBox(height: 6),
-      Text(goal, style: LF.note13),
-      const SizedBox(height: 10),
-      Row(children: [
-        LiveBruno(pose: b.pose, fade: b.fade, size: 56),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Container(
-            color: LF.paper,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Text(b.line,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: LF.bubble.copyWith(fontSize: 14, height: 1.3)),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(children: [
+            for (final (id, n) in tabs) ...[
+              _Chip(n, on: tab == id, onTap: () => setState(() {
+                    tab = id;
+                    tip = null;
+                  })),
+              const SizedBox(width: 6),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 104,
+          child: tiles.isEmpty
+              ? const SizedBox()
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  itemCount: tiles.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => tiles[i],
+                ),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Text(
+            off ? 'L’isola torna con il prossimo giorno attivo. Poi si costruisce.' : tip ?? note,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: LF.note13.copyWith(color: tip != null ? LF.ink : null, fontWeight: tip != null ? FontWeight.w800 : null),
           ),
         ),
       ]),
-      const Spacer(),
-      Row(children: [
-        Expanded(flex: 5, child: InkButton('Negozio', onPressed: m.hidden ? null : () => _setSheet(_Sheet.shop))),
-        const SizedBox(width: 6),
-        Expanded(flex: 4, child: InkOutlineButton('Stile', pad: 4, onPressed: m.hidden ? null : () => _setSheet(_Sheet.style))),
-        const SizedBox(width: 6),
-        Expanded(
-          flex: 4,
-          child: InkOutlineButton('Sposta', pad: 4,
-              selected: mode == _Mode.move,
-              onPressed: m.hidden
-                  ? null
-                  : () => setState(() {
-                        sheet = _Sheet.none;
-                        pick = null;
-                        ghost = null;
-                        selected = null;
-                        mode = mode == _Mode.move ? _Mode.none : _Mode.move;
-                      })),
-        ),
-      ]),
-    ]);
+    );
   }
 
   Future<void> _nudge(Friend fr) async {
@@ -547,84 +730,6 @@ class _IslandScreenState extends State<IslandScreen> {
         ),
       );
 
-  Widget _shopSheet(AppModel m) {
-    final tabs = [
-      ('deco', 'Decorazioni'),
-      ('case', 'Case'),
-      ('wonders', 'Meraviglie'),
-      ('inv', 'Magazzino${m.inventory.isNotEmpty ? ' ${m.inventory.length}' : ''}'),
-    ];
-    final note = switch (tab) {
-      'deco' => 'Costano poco: con una giornata ne prendi un paio.',
-      'case' => 'Una casa semplice costa una giornata.',
-      'wonders' => 'Una nuova ogni 10 giorni. Si comprano con le piastre messe da parte.',
-      _ => m.inventory.isNotEmpty
-          ? 'Pezzi riposti o trovati nei forzieri. Metterli non costa niente.'
-          : 'Vuoto. Con Sposta puoi riporre qui un pezzo senza perderlo.',
-    };
-    final cards = <Widget>[];
-    void choose(String k, int? inv) => setState(() {
-          pick = (k: k, inv: inv);
-          mode = _Mode.place;
-          sheet = _Sheet.none;
-          selected = null;
-        });
-    if (tab == 'inv') {
-      for (var n = 0; n < m.inventory.length; n++) {
-        final k = m.inventory[n];
-        cards.add(_ShopCard(k: k, name: catalog[k]!.name, price: 'Metti', priceColor: LF.greenDark, onTap: () => choose(k, n)));
-      }
-    } else if (tab == 'wonders') {
-      for (final w in wondersForShop(m.owns)) {
-        final own = m.owns(w.key), open = m.totalDays >= w.fromDay;
-        final can = canBuy(item: w, plates: m.plates, day: m.totalDays, owned: own);
-        cards.add(_ShopCard(
-          k: w.key,
-          name: w.name,
-          price: own ? 'È tua' : open ? '${w.price} piastre' : 'Dal giorno ${w.fromDay}',
-          priceColor: own ? LF.greenDark : LF.ink,
-          highlight: can,
-          dim: !(can || own),
-          onTap: can ? () => choose(w.key, null) : null,
-        ));
-      }
-    } else {
-      for (final it in tab == 'deco' ? decorations : houses) {
-        final can = m.plates >= it.price;
-        cards.add(_ShopCard(
-          k: it.key,
-          name: it.name,
-          price: '${it.price} piastre',
-          dim: !can,
-          onTap: can ? () => choose(it.key, null) : null,
-        ));
-      }
-    }
-    return _sheet(title: 'Negozio', height: 460, children: [
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (final (id, n) in tabs) ...[
-            InkOutlineButton(n, height: 38, pad: 7, size: 13, selected: tab == id, onPressed: () => setState(() => tab = id)),
-            const SizedBox(width: 4),
-          ],
-        ]),
-      ),
-      const SizedBox(height: 8),
-      Text(note, style: LF.note13),
-      const SizedBox(height: 8),
-      Expanded(
-        child: GridView.count(
-          crossAxisCount: 4,
-          mainAxisSpacing: 6,
-          crossAxisSpacing: 6,
-          childAspectRatio: .62,
-          children: cards,
-        ),
-      ),
-    ]);
-  }
-
   Widget _styleSheet(AppModel m) => _sheet(title: 'Stile dell’isola', height: 360, children: [
         const Text('Cambia terreno e strade, i pezzi restano. Uno stile si compra una volta e si cambia quando vuoi.',
             style: LF.note13),
@@ -671,48 +776,91 @@ class _IslandScreenState extends State<IslandScreen> {
 
 }
 
-class _ShopCard extends StatelessWidget {
-  const _ShopCard({
-    required this.k,
-    required this.name,
-    required this.price,
-    this.priceColor = LF.ink,
-    this.highlight = false,
-    this.dim = false,
-    this.onTap,
-  });
-  final String k, name, price;
-  final Color priceColor;
-  final bool highlight, dim;
-  final VoidCallback? onTap;
-
+class _Chip extends StatelessWidget {
+  const _Chip(this.label, {required this.on, required this.onTap});
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Opacity(
-        opacity: dim ? .45 : 1,
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: on,
         child: Material(
-          color: highlight ? LF.mint : LF.white,
-          shape: RoundedRectangleBorder(side: BorderSide(color: highlight ? LF.green : LF.line, width: 2)),
+          color: on ? LF.ink : LF.white,
+          shape: const RoundedRectangleBorder(side: BorderSide(color: LF.ink, width: 2)),
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-              child: Column(children: [
-                PieceThumb(k, box: 52),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Text(name,
-                      textAlign: TextAlign.center,
-                      maxLines: 3,
-                      style: const TextStyle(fontFamily: LF.font, fontSize: 12, fontWeight: FontWeight.w700, height: 1.2)),
-                ),
-                Text(price,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontFamily: LF.font, fontSize: 12, fontWeight: FontWeight.w800, color: priceColor)),
-              ]),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Text(label,
+                  style: TextStyle(
+                      fontFamily: LF.font, fontSize: 13, fontWeight: FontWeight.w800, color: on ? LF.white : LF.ink)),
             ),
           ),
         ),
       );
+}
+
+/// A piece in the drawer: drag it up onto the island, or tap it.
+class _DrawerTile extends StatelessWidget {
+  const _DrawerTile({
+    required this.k,
+    required this.label,
+    required this.coin,
+    required this.dim,
+    required this.hot,
+    required this.dragging,
+    required this.onTap,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+  });
+  final String k, label;
+  final bool coin, dim, hot, dragging;
+  final VoidCallback? onTap;
+  final void Function(Offset global)? onDragStart;
+  final void Function(Offset global) onDragUpdate;
+  final VoidCallback onDragEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = dragging || hot ? LF.ink : LF.line;
+    final it = catalog[k]!;
+    // vertical drag only: sideways the drawer still scrolls
+    return Semantics(
+      button: true,
+      label: '${it.name}, $label${coin ? ' piastre' : ''}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        onVerticalDragStart: onDragStart == null ? null : (d) => onDragStart!(d.globalPosition),
+        onVerticalDragUpdate: onDragStart == null ? null : (d) => onDragUpdate(d.globalPosition),
+        onVerticalDragEnd: onDragStart == null ? null : (_) => onDragEnd(),
+        onVerticalDragCancel: onDragStart == null ? null : onDragEnd,
+        child: Opacity(
+          opacity: dim ? .4 : dragging ? .35 : 1,
+          child: Container(
+            width: 76,
+            decoration: BoxDecoration(
+              color: hot ? LF.mint : LF.white,
+              border: Border.all(color: edge, width: 2),
+              boxShadow: [BoxShadow(color: edge, offset: const Offset(0, 3))],
+            ),
+            margin: const EdgeInsets.only(bottom: 3),
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+            child: Column(children: [
+              Expanded(child: Center(child: PieceThumb(k, box: 52))),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                if (coin) ...[const CoinIcon(size: 13), const SizedBox(width: 4)],
+                Text(label,
+                    style: const TextStyle(fontFamily: LF.font, fontSize: 13, fontWeight: FontWeight.w800)),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ZoomBtn extends StatelessWidget {
