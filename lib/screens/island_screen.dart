@@ -162,7 +162,7 @@ class _IslandScreenState extends State<IslandScreen> {
       }
     }
 
-    const openH = 318.0, closedH = 92.0;
+    const openH = 318.0, closedH = 76.0;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final panelH = (fr != null ? 300.0 : drawerOpen ? openH : closedH) + (fr != null ? 0 : bottomPad);
     final top = MediaQuery.paddingOf(context).top;
@@ -673,41 +673,51 @@ class _IslandScreenState extends State<IslandScreen> {
           ]),
         ),
         ),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(children: [
-            for (final (id, n) in tabs) ...[
-              _Chip(n, on: tab == id, onTap: () => setState(() {
-                    tab = id;
-                    tip = null;
-                  })),
-              const SizedBox(width: 6),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 104,
-          child: tiles.isEmpty
-              ? const SizedBox()
-              : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  itemCount: tiles.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => tiles[i],
-                ),
-        ),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Text(
-            off ? 'L’isola torna con il prossimo giorno attivo. Poi si costruisce.' : tip ?? note,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: LF.note13.copyWith(color: tip != null ? LF.ink : null, fontWeight: tip != null ? FontWeight.w800 : null),
+        // closed: only the header shows, the rest fades out of sight
+        IgnorePointer(
+          ignoring: !drawerOpen,
+          child: AnimatedOpacity(
+            opacity: drawerOpen ? 1 : 0,
+            duration: const Duration(milliseconds: 160),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(children: [
+                for (final (id, n) in tabs) ...[
+                  _Chip(n, on: tab == id, onTap: () => setState(() {
+                        tab = id;
+                        tip = null;
+                      })),
+                  const SizedBox(width: 6),
+                ],
+              ]),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 104,
+              child: tiles.isEmpty
+                  ? const SizedBox()
+                  : ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      itemCount: tiles.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) => tiles[i],
+                    ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                off ? 'L’isola torna con il prossimo giorno attivo. Poi si costruisce.' : tip ?? note,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: LF.note13.copyWith(color: tip != null ? LF.ink : null, fontWeight: tip != null ? FontWeight.w800 : null),
+              ),
+            ),
+            ]),
           ),
         ),
       ]),
