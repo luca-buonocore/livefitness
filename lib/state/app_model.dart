@@ -171,6 +171,15 @@ class AppModel extends ChangeNotifier {
     return BrunoState(Mood.carica, BrunoPose.felice, 0, say(Mood.carica));
   }
 
+  /// Bruno's line for [mood] on another day, for the widget that changes
+  /// state by itself at 16, 20 and midnight.
+  String lineFor(Mood mood, {int ahead = 0, int? idleDays}) {
+    final n = totalDays;
+    final vars = BrunoVars(
+        days: n, next: n + 1, idle: idleDays ?? idle, missing: fmtInt(ahead == 0 ? stepsMissing : stepsGoal));
+    return brunoLine(mood, dayIndex + ahead, vars);
+  }
+
   String? _wonderToday(int n) {
     final w = todayCounted ? wonderUnlockedOn(n) : null;
     return w == null ? null : _art(w.name);

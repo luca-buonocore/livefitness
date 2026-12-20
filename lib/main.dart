@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/theme.dart';
-import 'screens/island_screen.dart';
 import 'screens/onboarding.dart';
 import 'screens/reward_flow.dart';
-import 'screens/today.dart';
+import 'screens/home_tabs.dart';
 import 'services/cloud.dart';
 import 'services/sync.dart';
 import 'state/app_model.dart';
@@ -47,7 +46,7 @@ class _Root extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = AppScope.of(context);
-    return m.onboarded ? const TodayScreen() : OnboardingScreen(onDone: sync.startTracking);
+    return m.onboarded ? const HomeTabs() : OnboardingScreen(onDone: sync.startTracking);
   }
 }
 
@@ -59,7 +58,7 @@ class _Overlays extends StatelessWidget {
   void _finishReward() {
     final nav = navigatorKey.currentState!;
     nav.popUntil((r) => r.isFirst);
-    nav.push(MaterialPageRoute<void>(builder: (_) => const IslandScreen()));
+    HomeTabs.current.value = 1; // straight to the island
   }
 
   @override

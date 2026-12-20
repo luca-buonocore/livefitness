@@ -36,6 +36,23 @@ class WidgetSync {
       // iOS draws Bruno from its own pictures: pose and fade level 0, 3, 6, 9
       await HomeWidget.saveWidgetData<String>('pose', b.pose.name);
       await HomeWidget.saveWidgetData<int>('fade', (b.fade * 10).round());
+      // enough for the iOS widget to move on by itself at 16, 20 and midnight
+      await HomeWidget.saveWidgetData<String>('mood', b.mood.name);
+      await HomeWidget.saveWidgetData<String>('stateDay', m.todayKey);
+      await HomeWidget.saveWidgetData<bool>('done', m.todayCounted);
+      await HomeWidget.saveWidgetData<int>('idle', m.idle);
+      await HomeWidget.saveWidgetData<String>('line_promemoria', m.lineFor(Mood.promemoria));
+      await HomeWidget.saveWidgetData<String>('line_carica', m.lineFor(Mood.carica, ahead: 1));
+      await HomeWidget.saveWidgetData<String>('line_ieri', m.lineFor(Mood.ieri, ahead: 1, idleDays: 1));
+      await HomeWidget.saveWidgetData<String>('line_dramma', m.lineFor(Mood.dramma, ahead: 2, idleDays: 2));
+      // the large widget: three activities and the last 14 days
+      await HomeWidget.saveWidgetData<String>('stepsText', '${fmtInt(m.steps)} di ${fmtInt(stepsGoal)}');
+      await HomeWidget.saveWidgetData<double>('stepsFrac', m.steps / stepsGoal);
+      await HomeWidget.saveWidgetData<String>('gymText', '${m.gymMin} di $gymGoalMin min');
+      await HomeWidget.saveWidgetData<double>('gymFrac', m.gymMin / gymGoalMin);
+      await HomeWidget.saveWidgetData<String>('bikeText', '${m.bikeMin} di $bikeGoalMin min');
+      await HomeWidget.saveWidgetData<double>('bikeFrac', m.bikeMin / bikeGoalMin);
+      await HomeWidget.saveWidgetData<String>('cal', _calendar(m));
       final pose = '${b.pose.name}-${(b.fade * 10).round()}';
       if (Platform.isAndroid && pose != _lastPose) {
         await HomeWidget.renderFlutterWidget(
@@ -64,6 +81,14 @@ class WidgetSync {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Last 14 days, oldest first: o done, i frozen, x stopped, - before the
+  /// start, t today still open.
+  static String _calendar(AppModel m) {
+    final h = m.history.length > 13 ? m.history.sublist(m.history.length - 13) : m.history;
+    final past = h.map((e) => e == 'on' ? 'o' : e == 'ice' ? 'i' : 'x').join();
+    return '${'-' * (13 - past.length)}$past${m.todayCounted ? 'o' : 't'}';
   }
 
   static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

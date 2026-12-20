@@ -10,7 +10,7 @@ import '../core/scene.dart';
 import '../core/theme.dart';
 import '../state/app_model.dart';
 import 'history_screen.dart';
-import 'island_screen.dart';
+import 'home_tabs.dart';
 import 'settings_screen.dart';
 
 /// Home: the coloured stage on top (number, ring, Bruno), the day below.
@@ -63,7 +63,7 @@ class TodayScreen extends StatelessWidget {
                     if (exit != null) ...[exit, const SizedBox(height: 10)],
                     _Tiles(m: m),
                     const SizedBox(height: 10),
-                    const Text('BASTA UNA DELLE TRE · PALESTRA QUALUNQUE', style: LF.note13),
+                    const Text('BASTA UNA DELLE TRE', style: LF.note13),
                     const SizedBox(height: 18),
                     _IslandLink(line: islandLine),
                     const SizedBox(height: 22),
@@ -490,7 +490,7 @@ class _IslandLink extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: LF.ink,
         child: InkWell(
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const IslandScreen())),
+          onTap: () => HomeTabs.go(context, 1),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(children: [
