@@ -1,15 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../art/bruno.dart';
 import '../art/live_bruno.dart';
 import '../art/pieces.dart';
 import '../core/economy.dart';
+import '../core/scene.dart';
 import '../core/theme.dart';
 import '../state/app_model.dart';
 import 'history_screen.dart';
 import 'island_screen.dart';
 import 'settings_screen.dart';
 
+/// Home: the coloured stage on top (number, ring, Bruno), the day below.
 class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key});
 
@@ -17,104 +21,466 @@ class TodayScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = AppScope.of(context);
     final b = m.bruno;
+    final now = m.clock();
+    final hourF = now.hour + now.minute / 60;
+    final color = sceneColor(b.mood, hourF);
+    final toMidnight = 24 * 60 - (now.hour * 60 + now.minute);
     final nw = nextWonder(m.totalDays);
     final islandLine = m.hidden
-        ? 'Nascosta: torna ad allenarti per rivederla'
+        ? 'Nascosta. Una giornata e riappare com’era'
         : nw != null
             ? '${nw.name} in negozio tra ${giorni(nw.fromDay - m.totalDays)}'
             : 'Tutte le meraviglie sbloccate';
+    final strip = _strip(m, b.mood);
+    final exit = _exit(m, b.mood);
     return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-          children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Oggi', style: LF.title34),
-                  Barra(),
-                ]),
-              ),
-              _PlatesChip(plates: m.plates),
-              IconButton(
-                tooltip: 'Impostazioni',
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-                icon: const Icon(Icons.settings_outlined),
-              ),
-            ]),
-            const SizedBox(height: 18),
-            Row(children: [
-              LiveBruno(pose: b.pose, fade: b.fade, size: 112),
-              const SizedBox(width: 12),
-              Expanded(child: Bubble(b.line)),
-            ]),
-            const SizedBox(height: 18),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('${m.totalDays}',
-                  style: const TextStyle(
-                      fontFamily: LF.font, fontSize: 72, fontWeight: FontWeight.w800, height: .9, letterSpacing: -2)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('giorni di allenamento',
-                        style: TextStyle(fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w700)),
-                    Text('Congelamenti: ${m.freezes} di $maxFreezes', style: LF.body15.copyWith(color: LF.grey)),
+      backgroundColor: LF.white,
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 600),
+        color: color,
+        child: SafeArea(
+          bottom: false,
+          child: ColoredBox(
+            color: LF.white,
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                _Stage(
+                  m: m,
+                  mood: b.mood,
+                  pose: b.pose,
+                  fade: b.fade,
+                  color: color,
+                  turn: raysTurn(b.mood, hourF),
+                  tag: ringTag(b.mood, progress: m.progress, minutesToMidnight: toMidnight),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (strip != null) ...[strip, const SizedBox(height: 10)],
+                    Bubble(b.line),
+                    const SizedBox(height: 14),
+                    if (exit != null) ...[exit, const SizedBox(height: 10)],
+                    _Tiles(m: m),
+                    const SizedBox(height: 10),
+                    const Text('BASTA UNA DELLE TRE · PALESTRA QUALUNQUE', style: LF.note13),
+                    const SizedBox(height: 18),
+                    _IslandLink(line: islandLine),
+                    const SizedBox(height: 22),
+                    Row(children: [
+                      const Expanded(
+                          child: Text('Ultimi 7 giorni',
+                              style: TextStyle(fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w700))),
+                      TextButton(
+                        onPressed: () =>
+                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
+                        child: const Text('Storico'),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    _Calendar(model: m),
                   ]),
                 ),
-              ),
-            ]),
-            const SizedBox(height: 18),
-            _IslandLink(line: islandLine),
-            const SizedBox(height: 18),
-            const Divider(height: 1, color: LF.line),
-            const SizedBox(height: 16),
-            _Meter('Passi', '${fmtInt(m.steps)} di ${fmtInt(stepsGoal)}', m.steps / stepsGoal, dayColor(b.fade)),
-            const SizedBox(height: 14),
-            _Meter('Palestra', '${m.gymMin} di $gymGoalMin min', m.gymMin / gymGoalMin, dayColor(b.fade)),
-            const SizedBox(height: 14),
-            _Meter('Bici', '${m.bikeMin} di $bikeGoalMin min', m.bikeMin / bikeGoalMin, dayColor(b.fade)),
-            const SizedBox(height: 12),
-            const Text('BASTA UNA DELLE TRE · PALESTRA QUALUNQUE', style: LF.note13),
-            const SizedBox(height: 16),
-            const Divider(height: 1, color: LF.line),
-            const SizedBox(height: 16),
-            Row(children: [
-              const Expanded(
-                  child: Text('Ultimi 7 giorni',
-                      style: TextStyle(fontFamily: LF.font, fontSize: 17, fontWeight: FontWeight.w700))),
-              TextButton(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HistoryScreen())),
-                child: const Text('Storico'),
-              ),
-            ]),
-            const SizedBox(height: 6),
-            _Calendar(model: m),
-          ],
+              ],
+            ),
+          ),
         ),
+      ),
+    );
+  }
+
+  /// One dry line on what happened, above Bruno's bubble.
+  static Widget? _strip(AppModel m, Mood mood) {
+    String? t;
+    var bg = LF.ink;
+    switch (mood) {
+      case Mood.promemoria:
+        t = 'LA GIORNATA SI CHIUDE A MEZZANOTTE';
+      case Mood.congelato:
+        t = 'IERI: CONGELAMENTO USATO · LA SERIE È SALVA';
+      case Mood.ieri:
+        t = 'IERI FERMO · IL CONTO RESTA ${m.totalDays}';
+      case Mood.dramma:
+        t = m.idle == hideIslandAfterIdle - 1
+            ? 'DOMANI L’ISOLA SI NASCONDE · TORNA E RIAPPARE COM’ERA'
+            : '${m.idle} GIORNI FERMO · IL CONTO RESTA ${m.totalDays}';
+      case Mood.nascosta:
+        t = 'ISOLA NASCOSTA · UNA GIORNATA E RIAPPARE COM’ERA';
+      case Mood.ritorno:
+        t = 'L’ISOLA È DI NUOVO TUA';
+        bg = LF.green;
+      default:
+        return null;
+    }
+    return Container(
+      color: bg,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: Text(t,
+          style: const TextStyle(
+              fontFamily: LF.font, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .6, color: LF.white)),
+    );
+  }
+
+  /// In the yellow and the red one way out, always green.
+  static Widget? _exit(AppModel m, Mood mood) {
+    final String t;
+    switch (mood) {
+      case Mood.promemoria:
+        t = '${fmtInt(m.stepsMissing)} PASSI E LA GIORNATA È FATTA';
+      case Mood.dramma || Mood.nascosta:
+        t = 'SI TORNA CON ${fmtInt(stepsGoal)} PASSI';
+      default:
+        return null;
+    }
+    return Container(
+      decoration: const BoxDecoration(
+        color: LF.green,
+        border: Border(bottom: BorderSide(color: Color(0xFF0A6B3C), width: 4)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      alignment: Alignment.center,
+      child: Text(t,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              fontFamily: LF.font, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: .8, color: LF.white)),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The stage
+// ---------------------------------------------------------------------------
+
+class _Stage extends StatefulWidget {
+  const _Stage({
+    required this.m,
+    required this.mood,
+    required this.pose,
+    required this.fade,
+    required this.color,
+    required this.turn,
+    required this.tag,
+  });
+  final AppModel m;
+  final Mood mood;
+  final BrunoPose pose;
+  final double fade;
+  final Color color;
+  final double turn;
+  final String? tag;
+  @override
+  State<_Stage> createState() => _StageState();
+}
+
+class _StageState extends State<_Stage> with TickerProviderStateMixin {
+  late final AnimationController spin = AnimationController(vsync: this, duration: const Duration(seconds: 40));
+  late final AnimationController beat =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+  late final AnimationController fill =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
+  late final AnimationController plus =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  bool get party => widget.mood == Mood.festa || widget.mood == Mood.ritorno;
+
+  @override
+  void initState() {
+    super.initState();
+    _spin();
+    if (party) plus.forward();
+  }
+
+  void _spin() {
+    if (widget.turn <= 0) {
+      spin.stop();
+      return;
+    }
+    spin.duration = Duration(milliseconds: (widget.turn * 1000).round());
+    spin.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Stage old) {
+    super.didUpdateWidget(old);
+    if (old.turn != widget.turn) _spin();
+    if (old.mood != widget.mood) {
+      fill.forward(from: 0);
+      if (party) plus.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    spin.dispose();
+    beat.dispose();
+    fill.dispose();
+    plus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.m;
+    final red = widget.mood == Mood.dramma || widget.mood == Mood.nascosta;
+    const white = TextStyle(fontFamily: LF.font, color: LF.white, fontWeight: FontWeight.w800);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 600),
+      color: widget.color,
+      child: ClipRect(
+        child: Stack(children: [
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: spin,
+              builder: (_, _) => CustomPaint(painter: _Rays(spin.value * 2 * math.pi)),
+            ),
+          ),
+          if (party)
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: beat,
+                builder: (_, _) => CustomPaint(painter: _Sparks(beat.value)),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 6, 26),
+            child: Column(children: [
+              Row(children: [
+                Text('${m.totalDays}', style: white.copyWith(fontSize: 15)),
+                Text(' giorni', style: white.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 12),
+                Container(
+                  color: LF.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  child: Text('×${formatMult(multiplier(m.streak))}',
+                      style: TextStyle(
+                          fontFamily: LF.font, fontSize: 12, fontWeight: FontWeight.w800, color: widget.color)),
+                ),
+                const SizedBox(width: 6),
+                Text('${m.streak} di fila', style: white.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                const Spacer(),
+                const Icon(Icons.ac_unit, size: 16, color: LF.white),
+                const SizedBox(width: 3),
+                Text('${m.freezes}', style: white.copyWith(fontSize: 14)),
+                const SizedBox(width: 10),
+                const CoinIcon(size: 16),
+                const SizedBox(width: 4),
+                Text('${m.plates}', style: white.copyWith(fontSize: 14)),
+                IconButton(
+                  tooltip: 'Impostazioni',
+                  color: LF.white,
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Stack(clipBehavior: Clip.none, children: [
+                Text('${m.totalDays}',
+                    style: white.copyWith(fontSize: 96, height: .95, letterSpacing: -4)),
+                if (party)
+                  Positioned(
+                    right: -34,
+                    top: 4,
+                    child: AnimatedBuilder(
+                      animation: plus,
+                      builder: (_, child) {
+                        final t = Curves.elasticOut.transform(plus.value);
+                        return Opacity(
+                          opacity: plus.value.clamp(0.0, 1.0),
+                          child: Transform.scale(scale: 2 - t, child: child),
+                        );
+                      },
+                      child: Container(
+                        color: LF.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Text('+1',
+                            style: TextStyle(
+                                fontFamily: LF.font, fontSize: 16, fontWeight: FontWeight.w800, color: widget.color)),
+                      ),
+                    ),
+                  ),
+              ]),
+              Text(red ? 'GIORNI DI ALLENAMENTO · RESTANO TUOI' : 'GIORNI DI ALLENAMENTO',
+                  style: white.copyWith(fontSize: 13, letterSpacing: 1.2)),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: 236,
+                height: 236,
+                child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                  AnimatedBuilder(
+                    animation: Listenable.merge([beat, fill]),
+                    builder: (_, _) {
+                      final pulse = widget.mood == Mood.promemoria ? 1 + math.sin(beat.value * 2 * math.pi) * .035 : 1.0;
+                      final p = m.progress * Curves.easeOut.transform(fill.value);
+                      return Transform.scale(
+                        scale: pulse,
+                        child: CustomPaint(size: const Size(236, 236), painter: _Ring(p)),
+                      );
+                    },
+                  ),
+                  LiveBruno(pose: widget.pose, fade: widget.fade, size: 150),
+                  if (widget.tag != null)
+                    Positioned(
+                      right: -14,
+                      top: 10,
+                      child: Container(
+                        color: widget.mood == Mood.attesa ? LF.star : LF.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        child: Text(widget.tag!,
+                            style: TextStyle(
+                                fontFamily: LF.font,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .5,
+                                color: widget.mood == Mood.attesa ? LF.ink : widget.color)),
+                      ),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        ]),
       ),
     );
   }
 }
 
-class _PlatesChip extends StatelessWidget {
-  const _PlatesChip({required this.plates});
-  final int plates;
+/// Wide light rays from the ring's centre, like a sunburst.
+class _Rays extends CustomPainter {
+  _Rays(this.angle);
+  final double angle;
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: '$plates piastre',
-        excludeSemantics: true,
-        child: Container(
-          decoration: BoxDecoration(color: LF.white, border: Border.all(color: LF.ink, width: 2)),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const CoinIcon(),
-            const SizedBox(width: 6),
-            Text('$plates', style: const TextStyle(fontFamily: LF.font, fontSize: 15, fontWeight: FontWeight.w800)),
-          ]),
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height - 26 - 118);
+    final r = size.longestSide * 1.2;
+    final paint = Paint()..color = const Color(0x14FFFFFF);
+    const n = 14;
+    for (var i = 0; i < n; i++) {
+      final a = angle + i * 2 * math.pi / n;
+      final path = Path()
+        ..moveTo(c.dx, c.dy)
+        ..lineTo(c.dx + r * math.cos(a), c.dy + r * math.sin(a))
+        ..lineTo(c.dx + r * math.cos(a + math.pi / n), c.dy + r * math.sin(a + math.pi / n))
+        ..close();
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Rays old) => old.angle != angle;
+}
+
+/// Four-point sparks that twinkle around the ring at the party.
+class _Sparks extends CustomPainter {
+  _Sparks(this.t);
+  final double t;
+  static const _spots = [
+    [.18, .55, 0.0], [.82, .5, .3], [.12, .8, .6], [.88, .82, .15], [.3, .9, .45], [.72, .95, .75],
+  ];
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final s in _spots) {
+      final k = (math.sin((t + s[2]) * 2 * math.pi) + 1) / 2;
+      final c = Offset(size.width * s[0], size.height * s[1]);
+      final r = 4 + 4 * k;
+      final p = Paint()..color = LF.star.withValues(alpha: .35 + .65 * k);
+      final path = Path()
+        ..moveTo(c.dx, c.dy - r)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx + r, c.dy)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy + r)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx - r, c.dy)
+        ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy - r);
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Sparks old) => old.t != t;
+}
+
+class _Ring extends CustomPainter {
+  _Ring(this.p);
+  final double p;
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 14.0;
+    final rect = Offset.zero & size;
+    final r = rect.deflate(w / 2);
+    canvas.drawArc(r, 0, 2 * math.pi, false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w
+          ..color = const Color(0x40FFFFFF));
+    if (p > 0) {
+      canvas.drawArc(r, -math.pi / 2, 2 * math.pi * p.clamp(0.0, 1.0), false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w
+            ..color = LF.white);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Ring old) => old.p != p;
+}
+
+// ---------------------------------------------------------------------------
+// Below the stage
+// ---------------------------------------------------------------------------
+
+class _Tiles extends StatelessWidget {
+  const _Tiles({required this.m});
+  final AppModel m;
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      ('PASSI', fmtInt(m.steps), m.steps / stepsGoal),
+      ('PALESTRA', '${m.gymMin} min', m.gymMin / gymGoalMin),
+      ('BICI', '${m.bikeMin} min', m.bikeMin / bikeGoalMin),
+    ];
+    var lead = 0;
+    for (var i = 1; i < 3; i++) {
+      if (items[i].$3 > items[lead].$3) lead = i;
+    }
+    return Row(children: [
+      for (var i = 0; i < 3; i++) ...[
+        if (i > 0) const SizedBox(width: 8),
+        Expanded(child: _Tile(items[i].$1, items[i].$2, items[i].$3, lead: i == lead)),
+      ],
+    ]);
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.label, this.value, this.p, {required this.lead});
+  final String label, value;
+  final double p;
+  final bool lead;
+  @override
+  Widget build(BuildContext context) {
+    final done = p >= 1;
+    return Semantics(
+      label: '$label $value${done ? ', fatto' : ''}',
+      excludeSemantics: true,
+      child: Container(
+        decoration: BoxDecoration(
+          color: LF.white,
+          border: Border.all(color: lead ? LF.ink : LF.line, width: 2),
         ),
-      );
+        padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(label, style: LF.note13.copyWith(fontSize: 11, letterSpacing: .6))),
+            if (done) const Icon(Icons.check_box, size: 16, color: LF.green),
+          ]),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(fontFamily: LF.font, fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          ProgressBar(value: p, height: 5),
+        ]),
+      ),
+    );
+  }
 }
 
 class _IslandLink extends StatelessWidget {
@@ -145,22 +511,6 @@ class _IslandLink extends StatelessWidget {
           ),
         ),
       );
-}
-
-class _Meter extends StatelessWidget {
-  const _Meter(this.name, this.value, this.p, this.color);
-  final String name, value;
-  final double p;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: Text(name, style: const TextStyle(fontFamily: LF.font, fontSize: 15, fontWeight: FontWeight.w700))),
-          Text(value, style: LF.body15.copyWith(color: LF.grey)),
-        ]),
-        const SizedBox(height: 6),
-        ProgressBar(value: p, color: color),
-      ]);
 }
 
 const _wd = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];

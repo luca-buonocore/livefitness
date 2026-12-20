@@ -25,7 +25,7 @@ class Placed {
 /// Reward screens, one at a time, only "Continua".
 enum RewardStep { day, coins, chest, mile, name, widget }
 
-enum Mood { festa, carica, attesa, promemoria, ieri, dramma, nascosta, congelato }
+enum Mood { festa, carica, attesa, promemoria, ieri, dramma, nascosta, congelato, ritorno }
 
 class BrunoState {
   const BrunoState(this.mood, this.pose, this.fade, this.line);
@@ -63,6 +63,9 @@ class AppModel extends ChangeNotifier {
   int bikeMin = 0;
   bool todayCounted = false;
   bool frozeYesterday = false;
+
+  /// Today was done after at least one stopped day: the biggest party.
+  bool cameBack = false;
 
   // --- counters
   int totalDays = 0;
@@ -155,6 +158,7 @@ class AppModel extends ChangeNotifier {
     final vars = BrunoVars(
         days: n, next: n + 1, idle: idle, missing: fmtInt(stepsMissing), wonder: _wonderToday(n));
     String say(Mood mood) => brunoLine(mood, dayIndex, vars);
+    if (todayCounted && cameBack) return BrunoState(Mood.ritorno, BrunoPose.esulta, 0, say(Mood.ritorno));
     if (todayCounted) return BrunoState(Mood.festa, BrunoPose.esulta, 0, say(Mood.festa));
     if (hidden) return BrunoState(Mood.nascosta, BrunoPose.esausto, .9, say(Mood.nascosta));
     if (idle >= 2) return BrunoState(Mood.dramma, BrunoPose.esausto, .9, say(Mood.dramma));
@@ -267,6 +271,7 @@ class AppModel extends ChangeNotifier {
   DateTime dateOfHistory(int i) => baseDate.add(Duration(days: i + (dayIndex - history.length)));
 
   void _commitDay() {
+    cameBack = idle > 0;
     final r = applyActiveDay(_counters);
     _setCounters(r.after);
     todayCounted = true;
@@ -328,6 +333,7 @@ class AppModel extends ChangeNotifier {
   }
 
   void _closeDay() {
+    cameBack = false;
     if (todayCounted) {
       history.add('on');
       frozeYesterday = false;
@@ -629,6 +635,7 @@ class AppModel extends ChangeNotifier {
         'bikeMin': bikeMin,
         'todayCounted': todayCounted,
         'frozeYesterday': frozeYesterday,
+        'cameBack': cameBack,
         'totalDays': totalDays,
         'streak': streak,
         'freezes': freezes,
@@ -674,6 +681,7 @@ class AppModel extends ChangeNotifier {
     bikeMin = g('bikeMin', 0);
     todayCounted = g('todayCounted', false);
     frozeYesterday = g('frozeYesterday', false);
+    cameBack = g('cameBack', false);
     totalDays = g('totalDays', 0);
     streak = g('streak', 0);
     freezes = g('freezes', 0);

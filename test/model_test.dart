@@ -83,6 +83,10 @@ void main() {
     gym40(m);
     expect(m.hidden, isFalse);
     expect(m.totalDays, 10);
+    expect(m.bruno.mood, Mood.ritorno, reason: 'tornare è la festa più grande');
+    m.nextDay();
+    gym40(m);
+    expect(m.bruno.mood, Mood.festa);
   });
 
   test('stato salvato e ripreso', () {
