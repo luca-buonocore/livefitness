@@ -58,6 +58,8 @@ jobs:
       - name: Package IPA
         run: |
           cd build/ios/iphoneos
+          ls Runner.app/PlugIns
+          test -f Runner.app/PlugIns/LiveFitnessWidget.appex/LiveFitnessWidget || { echo "::error::widget mancante"; exit 1; }
           mkdir -p Payload
           cp -R Runner.app Payload/
           zip -qry LiveFitness.ipa Payload
