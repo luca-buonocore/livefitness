@@ -50,6 +50,7 @@ class TodayScreen extends StatelessWidget {
                   mood: b.mood,
                   pose: b.pose,
                   fade: b.fade,
+                  line: b.line,
                   color: color,
                   turn: raysTurn(b.mood, hourF),
                   tag: ringTag(b.mood, progress: m.progress, minutesToMidnight: toMidnight),
@@ -57,9 +58,7 @@ class TodayScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (strip != null) ...[strip, const SizedBox(height: 10)],
-                    Bubble(b.line),
-                    const SizedBox(height: 14),
+                    if (strip != null) ...[strip, const SizedBox(height: 12)],
                     if (exit != null) ...[exit, const SizedBox(height: 10)],
                     _Tiles(m: m),
                     const SizedBox(height: 10),
@@ -157,6 +156,7 @@ class _Stage extends StatefulWidget {
     required this.mood,
     required this.pose,
     required this.fade,
+    required this.line,
     required this.color,
     required this.turn,
     required this.tag,
@@ -165,6 +165,7 @@ class _Stage extends StatefulWidget {
   final Mood mood;
   final BrunoPose pose;
   final double fade;
+  final String line;
   final Color color;
   final double turn;
   final String? tag;
@@ -242,8 +243,8 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 6, 26),
-            child: Column(children: [
+            padding: const EdgeInsets.fromLTRB(18, 8, 6, 22),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Text('${m.totalDays}', style: white.copyWith(fontSize: 15)),
                 Text(' giorni', style: white.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
@@ -273,15 +274,21 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                   icon: const Icon(Icons.settings_outlined),
                 ),
               ]),
-              const SizedBox(height: 4),
-              Stack(clipBehavior: Clip.none, children: [
-                Text('${m.totalDays}',
-                    style: white.copyWith(fontSize: 96, height: .95, letterSpacing: -4)),
-                if (party)
-                  Positioned(
-                    right: -34,
-                    top: 4,
-                    child: AnimatedBuilder(
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('${m.totalDays}', style: white.copyWith(fontSize: 68, height: .9, letterSpacing: -3)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(red ? 'GIORNI DI ALLENAMENTO\nRESTANO TUOI' : 'GIORNI DI\nALLENAMENTO',
+                          style: white.copyWith(fontSize: 12, letterSpacing: 1.1, height: 1.25)),
+                    ),
+                  ),
+                  if (party)
+                    AnimatedBuilder(
                       animation: plus,
                       builder: (_, child) {
                         final t = Curves.elasticOut.transform(plus.value);
@@ -292,50 +299,55 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                       },
                       child: Container(
                         color: LF.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         child: Text('+1',
                             style: TextStyle(
-                                fontFamily: LF.font, fontSize: 16, fontWeight: FontWeight.w800, color: widget.color)),
-                      ),
-                    ),
-                  ),
-              ]),
-              Text(red ? 'GIORNI DI ALLENAMENTO · RESTANO TUOI' : 'GIORNI DI ALLENAMENTO',
-                  style: white.copyWith(fontSize: 13, letterSpacing: 1.2)),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: 236,
-                height: 236,
-                child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-                  AnimatedBuilder(
-                    animation: Listenable.merge([beat, fill]),
-                    builder: (_, _) {
-                      final pulse = widget.mood == Mood.promemoria ? 1 + math.sin(beat.value * 2 * math.pi) * .035 : 1.0;
-                      final p = m.progress * Curves.easeOut.transform(fill.value);
-                      return Transform.scale(
-                        scale: pulse,
-                        child: CustomPaint(size: const Size(236, 236), painter: _Ring(p)),
-                      );
-                    },
-                  ),
-                  LiveBruno(pose: widget.pose, fade: widget.fade, size: 150),
-                  if (widget.tag != null)
-                    Positioned(
-                      right: -14,
-                      top: 10,
-                      child: Container(
-                        color: widget.mood == Mood.attesa ? LF.star : LF.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        child: Text(widget.tag!,
-                            style: TextStyle(
-                                fontFamily: LF.font,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: .5,
-                                color: widget.mood == Mood.attesa ? LF.ink : widget.color)),
+                                fontFamily: LF.font, fontSize: 18, fontWeight: FontWeight.w800, color: widget.color)),
                       ),
                     ),
                 ]),
+              ),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: _Speech(widget.line),
+              ),
+              const SizedBox(height: 6),
+              Center(child: LiveBruno(pose: widget.pose, fade: widget.fade, size: 176)),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([beat, fill]),
+                  builder: (_, _) {
+                    final p = m.progress * Curves.easeOut.transform(fill.value);
+                    final glow =
+                        widget.mood == Mood.promemoria ? .65 + .35 * (math.sin(beat.value * 2 * math.pi) + 1) / 2 : 1.0;
+                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      if (widget.tag != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            color: widget.mood == Mood.attesa ? LF.star : LF.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            child: Text(widget.tag!,
+                                style: TextStyle(
+                                    fontFamily: LF.font,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: .5,
+                                    color: widget.mood == Mood.attesa ? LF.ink : widget.color)),
+                          ),
+                        ),
+                      Opacity(
+                        opacity: glow,
+                        child: ProgressBar(value: p, height: 10, color: LF.white, track: const Color(0x4DFFFFFF)),
+                      ),
+                    ]);
+                  },
+                ),
               ),
             ]),
           ),
@@ -345,13 +357,62 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
   }
 }
 
-/// Wide light rays from the ring's centre, like a sunburst.
+/// Bruno's comic bubble, with the tail pointing down at him.
+class _Speech extends StatelessWidget {
+  const _Speech(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: LF.white,
+            border: Border.fromBorderSide(BorderSide(color: LF.ink, width: 2)),
+            boxShadow: [BoxShadow(color: LF.ink, offset: Offset(0, 4))],
+          ),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Text(text,
+              style: const TextStyle(fontFamily: LF.font, fontSize: 18, fontWeight: FontWeight.w800, height: 1.28)),
+        ),
+        Positioned(
+          bottom: -21,
+          left: 0,
+          right: 0,
+          child: Center(child: CustomPaint(size: const Size(30, 22), painter: _Tail())),
+        ),
+      ]);
+}
+
+class _Tail extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..lineTo(size.width, 0);
+    canvas.drawPath(path..close(), Paint()..color = LF.white);
+    canvas.drawPath(
+        Path()
+          ..moveTo(0, 2)
+          ..lineTo(size.width / 2, size.height)
+          ..lineTo(size.width, 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = LF.ink);
+  }
+
+  @override
+  bool shouldRepaint(_Tail old) => false;
+}
+
+/// Wide light rays from behind Bruno, like a sunburst.
 class _Rays extends CustomPainter {
   _Rays(this.angle);
   final double angle;
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height - 26 - 118);
+    final c = Offset(size.width / 2, size.height - 22 - 40 - 88);
     final r = size.longestSide * 1.2;
     final paint = Paint()..color = const Color(0x14FFFFFF);
     const n = 14;
@@ -396,32 +457,6 @@ class _Sparks extends CustomPainter {
 
   @override
   bool shouldRepaint(_Sparks old) => old.t != t;
-}
-
-class _Ring extends CustomPainter {
-  _Ring(this.p);
-  final double p;
-  @override
-  void paint(Canvas canvas, Size size) {
-    const w = 14.0;
-    final rect = Offset.zero & size;
-    final r = rect.deflate(w / 2);
-    canvas.drawArc(r, 0, 2 * math.pi, false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w
-          ..color = const Color(0x40FFFFFF));
-    if (p > 0) {
-      canvas.drawArc(r, -math.pi / 2, 2 * math.pi * p.clamp(0.0, 1.0), false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = w
-            ..color = LF.white);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Ring old) => old.p != p;
 }
 
 // ---------------------------------------------------------------------------

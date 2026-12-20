@@ -26,5 +26,5 @@ const Map<String, List<String>> tabIconSets = {
   ],
 };
 
-/// The set in use until one is chosen on the prototype.
-const String tabIconSet = 'piastre';
+/// The set chosen on the prototype (set 4).
+const String tabIconSet = 'bruno';
