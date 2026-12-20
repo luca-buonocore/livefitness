@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../services/cloud.dart';
 import '../services/friends_hub.dart';
 import '../services/permissions.dart';
+import '../services/widget_sync.dart';
 import '../state/app_model.dart';
 
 /// Backup and restore, island link, account deletion. No account is needed
@@ -128,9 +129,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  Future<void> _pin() async {
+    final ok = await WidgetSync.requestPin();
+    if (mounted) _say(ok ? 'Se il telefono chiede conferma, tocca Aggiungi.' : 'Aggiungilo dalla Home: tieni premuto, Widget, LiveFitness.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = AppScope.of(context);
+    final android = Theme.of(context).platform == TargetPlatform.android;
     final account = cloud.hasAccount;
     return Scaffold(
       appBar: AppBar(title: const Text('Impostazioni')),
@@ -149,6 +156,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (m.backupOn) InkOutlineButton('Nuovo codice di ripristino', onPressed: () => _backup(m)),
           const SizedBox(height: 8),
           InkOutlineButton('Ripristina da un codice', onPressed: () => _restore(m)),
+          const _Head('Widget'),
+          const Text('Bruno, i giorni e quanto manca a oggi, senza aprire l’app.', style: LF.body15),
+          const SizedBox(height: 10),
+          if (android)
+            InkOutlineButton('Aggiungi il widget', onPressed: _pin)
+          else
+            const Text(
+              'Home: tieni premuto su uno spazio vuoto, tocca Modifica, poi Aggiungi widget, cerca LiveFitness.\n'
+              'Schermata di blocco: tieni premuto, Personalizza, poi tocca lo spazio sotto l’ora.\n'
+              'In palestra il conteggio compare da solo sulla schermata di blocco.',
+              style: LF.note13,
+            ),
           const _Head('La tua isola'),
           const Text('Un link per farla vedere a chiunque, anche senza app. Si guarda soltanto.', style: LF.body15),
           const SizedBox(height: 10),
