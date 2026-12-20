@@ -18,6 +18,7 @@ swift = group.new_reference('LiveFitnessWidget.swift')
 group.new_reference('Info.plist')
 group.new_reference('LiveFitnessWidget.entitlements')
 ext.add_file_references([swift])
+ext.resources_build_phase.add_file_reference(group.new_reference('Assets.xcassets'))
 %w[WidgetKit SwiftUI ActivityKit].each do |fw|
   ext.frameworks_build_phase.add_file_reference(project.frameworks_group.new_file("System/Library/Frameworks/#{fw}.framework", :sdk_root))
 end

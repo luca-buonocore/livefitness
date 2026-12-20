@@ -21,6 +21,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		9BE4E5B1DA36B602420AEDC1 /* LiveFitnessWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 59F593FA2A882615F4FB021E /* LiveFitnessWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		ACD9E91256A7E8AC8A198565 /* LiveFitnessWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88472564F9CA356865DAE8D8 /* LiveFitnessWidget.swift */; };
+		AF83DCFCCA7C42E55479B6EF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97555242530B04EEF46635EB /* Assets.xcassets */; };
 		B4464EE70F217FE2B6861501 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C0544FED653BF9233E321EEE /* WidgetKit.framework */; };
 /* End PBXBuildFile section */
 
@@ -85,6 +86,7 @@
 		96A76EB60AC899E94DFC67EB /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
+		97555242530B04EEF46635EB /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		97C146FB1CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -191,6 +193,7 @@
 				88472564F9CA356865DAE8D8 /* LiveFitnessWidget.swift */,
 				22D709B90F0D6778CB7C506E /* Info.plist */,
 				44D89CD90C314ECCCEC4DC8B /* LiveFitnessWidget.entitlements */,
+				97555242530B04EEF46635EB /* Assets.xcassets */,
 			);
 			name = LiveFitnessWidget;
 			path = LiveFitnessWidget;
@@ -321,6 +324,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF83DCFCCA7C42E55479B6EF /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

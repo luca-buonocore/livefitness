@@ -33,8 +33,11 @@ class WidgetSync {
       await HomeWidget.saveWidgetData<int>('missing', m.todayCounted ? 0 : m.stepsMissing);
       await HomeWidget.saveWidgetData<double>('fraction', m.progress);
       await HomeWidget.saveWidgetData<String>('color', _hex(dayColor(b.fade)));
+      // iOS draws Bruno from its own pictures: pose and fade level 0, 3, 6, 9
+      await HomeWidget.saveWidgetData<String>('pose', b.pose.name);
+      await HomeWidget.saveWidgetData<int>('fade', (b.fade * 10).round());
       final pose = '${b.pose.name}-${(b.fade * 10).round()}';
-      if (pose != _lastPose) {
+      if (Platform.isAndroid && pose != _lastPose) {
         await HomeWidget.renderFlutterWidget(
           SizedBox(width: 160, height: 160, child: Center(child: Bruno(pose: b.pose, fade: b.fade, size: 150))),
           key: 'bruno',

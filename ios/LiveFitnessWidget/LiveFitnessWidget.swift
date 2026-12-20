@@ -15,11 +15,22 @@ struct DayEntry: TimelineEntry {
   let line: String
   let fraction: Double
   let color: Color
-  let bruno: UIImage?
+  /// Bruno's picture in the widget's own assets, e.g. "bruno-felice-3".
+  let bruno: String
 
   static let placeholder = DayEntry(
     date: Date(), days: 12, label: "giorni di allenamento", progress: "4.200 di 7.000 passi",
-    line: "", fraction: 0.6, color: green, bruno: nil)
+    line: "Il 13 non si fa da solo.", fraction: 0.6, color: green, bruno: "bruno-felice-0")
+}
+
+private let poses: Set<String> = ["esulta", "felice", "deluso", "offeso", "esausto"]
+
+/// Bruno is drawn from images inside the widget, so he is there even when
+/// the app could not write anything yet.
+private func brunoName(_ pose: String?, _ fade: Int) -> String {
+  let p = pose.flatMap { poses.contains($0) ? $0 : nil } ?? "felice"
+  let f = [0, 3, 6, 9].min(by: { abs($0 - fade) < abs($1 - fade) }) ?? 0
+  return "bruno-\(p)-\(f)"
 }
 
 private func hexColor(_ s: String?) -> Color {
@@ -30,8 +41,6 @@ private func hexColor(_ s: String?) -> Color {
 struct DayProvider: TimelineProvider {
   func read() -> DayEntry {
     let d = UserDefaults(suiteName: group)
-    var image: UIImage? = nil
-    if let path = d?.string(forKey: "bruno") { image = UIImage(contentsOfFile: path) }
     return DayEntry(
       date: Date(),
       days: d?.integer(forKey: "days") ?? 0,
@@ -40,7 +49,7 @@ struct DayProvider: TimelineProvider {
       line: d?.string(forKey: "line") ?? "",
       fraction: d?.double(forKey: "fraction") ?? 0,
       color: hexColor(d?.string(forKey: "color")),
-      bruno: image)
+      bruno: brunoName(d?.string(forKey: "pose"), d?.integer(forKey: "fade") ?? 0))
   }
 
   func placeholder(in context: Context) -> DayEntry { .placeholder }
@@ -59,23 +68,50 @@ struct HomeView: View {
   @Environment(\.widgetFamily) var family
   let e: DayEntry
 
-  var body: some View {
-    HStack(spacing: 10) {
-      if let img = e.bruno {
-        Image(uiImage: img).resizable().scaledToFit().frame(width: family == .systemSmall ? 54 : 84)
+  /// Flat bar with square ends, as in the app.
+  func bar() -> some View {
+    GeometryReader { g in
+      ZStack(alignment: .leading) {
+        Rectangle().fill(Color(red: 243 / 255, green: 243 / 255, blue: 243 / 255))
+        Rectangle().fill(e.color).frame(width: g.size.width * min(max(e.fraction, 0), 1))
       }
-      VStack(alignment: .leading, spacing: 4) {
-        Text("\(e.days)").font(.system(size: family == .systemSmall ? 34 : 44, weight: .heavy)).foregroundColor(ink)
-        Rectangle().fill(e.color).frame(width: 28, height: 4)
-        Text(e.label).font(.system(size: 12, weight: .bold)).foregroundColor(ink).lineLimit(1)
-        Text(e.progress).font(.system(size: 11)).foregroundColor(.gray).lineLimit(1)
-        ProgressView(value: min(max(e.fraction, 0), 1)).tint(e.color)
-        if family != .systemSmall && !e.line.isEmpty {
-          Text(e.line).font(.system(size: 11)).foregroundColor(ink).lineLimit(2)
+    }
+    .frame(height: 8)
+  }
+
+  var body: some View {
+    Group {
+      if family == .systemSmall {
+        ZStack(alignment: .topTrailing) {
+          Image(e.bruno).resizable().scaledToFit().frame(width: 62, height: 62).offset(x: 6, y: -6)
+          VStack(alignment: .leading, spacing: 0) {
+            Text("\(e.days)").font(.system(size: 44, weight: .heavy)).foregroundColor(ink)
+              .minimumScaleFactor(0.6).lineLimit(1).frame(maxWidth: 88, alignment: .leading)
+            Text(e.label).font(.system(size: 13, weight: .bold)).foregroundColor(.gray)
+              .frame(maxWidth: 86, alignment: .leading).lineLimit(2)
+            Spacer(minLength: 4)
+            bar()
+            Text(e.progress).font(.system(size: 12, weight: .bold)).foregroundColor(ink)
+              .lineLimit(1).minimumScaleFactor(0.8).padding(.top, 5)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+      } else {
+        HStack(spacing: 8) {
+          Image(e.bruno).resizable().scaledToFit().frame(width: 124, height: 124)
+          VStack(alignment: .leading, spacing: 0) {
+            Text("\(e.days) giorni").font(.system(size: 22, weight: .heavy)).foregroundColor(ink).lineLimit(1)
+            Text(e.line).font(.system(size: 14, weight: .bold)).foregroundColor(ink)
+              .lineLimit(3).minimumScaleFactor(0.85).padding(.top, 5)
+            Spacer(minLength: 4)
+            bar()
+            Text(e.progress).font(.system(size: 12, weight: .bold)).foregroundColor(ink)
+              .lineLimit(1).padding(.top, 5)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
       }
     }
-    .padding(2)
     .widgetBackground(Color.white)
   }
 }
