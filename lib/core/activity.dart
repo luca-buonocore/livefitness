@@ -219,47 +219,90 @@ class GymTracker {
 enum Motion { unknown, still, walking, running, cycling, vehicle }
 
 /// Sums the minutes above 12 km/h on a bike, across all rides of the day.
+///
+/// Speed alone cannot tell a bike from a car in town, so a ride counts
+/// only once the phone has said "cycling" at least once during it. Until
+/// then its minutes wait aside; a "vehicle" reading, or a speed no bike
+/// keeps up, throws the whole ride away.
 class BikeTracker {
   BikeTracker({this.day = ''});
 
   static const minSpeed = bikeMinSpeedKmh / 3.6; // m/s
   static const maxSpeed = 45 / 3.6; // faster than this is a car or a train
+  static const carSpeed = 38 / 3.6; // a bike in town does not go this fast
   static const maxGap = Duration(minutes: 2);
 
   String day;
   int sec = 0;
   DateTime? lastFast;
 
+  /// The ride going on: seconds not yet counted, and what the phone said.
+  int pending = 0;
+  bool confirmed = false, rejected = false;
+  DateTime? lastSeen;
+
   int get minutes => sec ~/ 60;
 
-  /// [speed] in m/s from the GPS fix. [motion] from activity recognition;
-  /// when it is unknown, speed alone decides.
+  void _endRide() {
+    pending = 0;
+    confirmed = false;
+    rejected = false;
+    lastFast = null;
+  }
+
+  /// [speed] in m/s from the GPS fix. [motion] from activity recognition.
   void onFix(DateTime t, double speed, Motion motion) {
     final k = dayKey(t);
     if (k != day) {
       day = k;
       sec = 0;
+      _endRide();
+    }
+    // a long stop ends the ride
+    if (lastSeen != null && t.difference(lastSeen!) > maxGap * 2) _endRide();
+    lastSeen = t;
+
+    if (motion == Motion.vehicle || speed > carSpeed) {
+      rejected = true;
+      pending = 0;
+    }
+    if (motion == Motion.cycling) confirmed = true;
+
+    final fast = (motion == Motion.cycling || motion == Motion.unknown) && speed >= minSpeed && speed <= maxSpeed;
+    if (fast && !rejected) {
+      if (lastFast != null) {
+        final gap = t.difference(lastFast!);
+        if (gap > Duration.zero && gap <= maxGap) pending += gap.inSeconds;
+      }
+      lastFast = t;
+    } else if (!fast) {
       lastFast = null;
     }
-    final onBike = motion == Motion.cycling || motion == Motion.unknown;
-    final fast = onBike && speed >= minSpeed && speed <= maxSpeed;
-    if (!fast) {
-      lastFast = null;
-      return;
+    if (confirmed && !rejected && pending > 0) {
+      sec += pending;
+      pending = 0;
     }
-    if (lastFast != null) {
-      final gap = t.difference(lastFast!);
-      if (gap > Duration.zero && gap <= maxGap) sec += gap.inSeconds;
-    }
-    lastFast = t;
   }
 
-  Map<String, dynamic> toJson() => {'day': day, 'sec': sec, 'fast': lastFast?.toIso8601String()};
+  Map<String, dynamic> toJson() => {
+        'day': day,
+        'sec': sec,
+        'fast': lastFast?.toIso8601String(),
+        'seen': lastSeen?.toIso8601String(),
+        'pending': pending,
+        'ok': confirmed,
+        'no': rejected,
+      };
   factory BikeTracker.fromJson(Map<String, dynamic> j) {
     final b = BikeTracker(day: j['day'] as String? ?? '');
     b.sec = (j['sec'] as num?)?.toInt() ?? 0;
     final s = j['fast'] as String?;
     b.lastFast = s == null ? null : DateTime.tryParse(s);
+    final seen = j['seen'] as String?;
+    b.lastSeen = seen == null ? null : DateTime.tryParse(seen);
+    b.pending = (j['pending'] as num?)?.toInt() ?? 0;
+    b.confirmed = j['ok'] == true;
+    b.rejected = j['no'] == true;
     return b;
   }
 }

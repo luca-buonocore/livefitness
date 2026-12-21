@@ -127,6 +127,28 @@ void main() {
     expect(r.inviteCode, isEmpty);
     expect(r.backupOn, isFalse);
   });
+
+  test('Bruno: l’umore segue i passi contro l’orologio, la frase il progresso', () {
+    final m = AppModel.memory()..preset(9);
+    m.hour = 11;
+    addSteps(m, 3000);
+    expect(m.bruno.mood, Mood.attesa);
+    expect(m.bruno.fade, 0, reason: 'alle 11 con 3.000 passi si è in orario');
+    m.hour = 18;
+    expect(m.bruno.pose.name, 'deluso', reason: 'alle 18 con 3.000 passi si è indietro');
+    expect(m.bruno.worry, greaterThan(.5));
+    // a walk round the block only when it really is one
+    final far = AppModel.memory()..preset(9);
+    far.hour = 13;
+    addSteps(far, 20);
+    for (var d = 0; d < 8; d++) {
+      far.dayIndex = d;
+      expect(far.bruno.line, isNot(contains('isolato')));
+    }
+    addSteps(far, 5500);
+    final lines = {for (var d = 0; d < 8; d++) (far..dayIndex = d).bruno.line};
+    expect(lines.any((l) => l.contains('isolato')), isTrue);
+  });
 }
 
 void addSteps(AppModel m, int n) => m.applyReading(DayReading(m.todayKey, steps: m.steps + n));

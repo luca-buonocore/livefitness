@@ -27,6 +27,9 @@ class WidgetSync {
               ? '${m.gymMin} di $gymGoalMin min in palestra'
               : '${fmtInt(m.steps)} di ${fmtInt(stepsGoal)} passi';
       await HomeWidget.saveWidgetData<int>('days', m.totalDays);
+      await HomeWidget.saveWidgetData<int>('streak', m.streak);
+      // the iOS widget also reads the steps itself and compares
+      await HomeWidget.saveWidgetData<int>('steps', m.steps);
       await HomeWidget.saveWidgetData<String>('label', m.totalDays == 1 ? 'giorno di allenamento' : 'giorni di allenamento');
       await HomeWidget.saveWidgetData<String>('line', b.line);
       await HomeWidget.saveWidgetData<String>('progress', progress);

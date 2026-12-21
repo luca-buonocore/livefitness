@@ -9,7 +9,16 @@ library;
 import 'app_model.dart' show Mood;
 
 class BrunoVars {
-  const BrunoVars({required this.days, required this.next, required this.idle, required this.missing, this.wonder});
+  const BrunoVars({
+    required this.days,
+    required this.next,
+    required this.idle,
+    required this.missing,
+    this.wonder,
+    this.progress = 0,
+    this.worry = 0,
+    this.hour = 9,
+  });
   final int days;
   final int next;
   final int idle;
@@ -17,6 +26,10 @@ class BrunoVars {
 
   /// Wonder unlocked today, with its article ("la Torre di piastre").
   final String? wonder;
+
+  /// Today's progress (0 to 1), how far behind the clock (0 to 1), the hour.
+  final double progress, worry;
+  final int hour;
 }
 
 typedef _Line = String Function(BrunoVars v);
@@ -44,23 +57,15 @@ final Map<Mood, List<_Line>> _lines = {
     (v) => 'Giorno ${v.next}. Lo vedo già.',
     (v) => 'Pronto? Io sì. Da ieri sera.',
   ],
-  Mood.attesa: [
-    (v) => '${v.missing} passi. Praticamente un giro dell’isolato.',
-    (v) => 'Ancora ${v.missing} passi e tiro fuori i coriandoli!',
-    (v) => '${v.missing} passi. Una telefonata camminando e via.',
-    (v) => 'Mancano ${v.missing} passi. Li ho contati due volte.',
-    (v) => 'Basta una delle tre. Anche solo ${v.missing} passi!',
-    (v) => 'Io tengo il conto, tu cammina. Ancora ${v.missing}.',
-    (v) => 'Quasi! ${v.missing} passi e il pezzo di oggi è tuo.',
-    (v) => 'L’isola aspetta. ${v.missing} passi e arriva il pezzo nuovo!',
-  ],
+  // the open day: see [_attesa], it picks one of the four lists below
+  Mood.attesa: _quasi,
   Mood.promemoria: [
     (v) => 'È sera. Ti ricordo che esisto.',
     (v) => 'Mancano ${v.missing} passi. Io aspetto. Qui. Da solo.',
     (v) => 'La giornata finisce a mezzanotte. Io no. Ancora ${v.missing} passi.',
     (v) => '${v.missing} passi o niente pezzo nuovo. Decidi tu. Decidi bene.',
     (v) => 'Non voglio mettere pressione. Però mancano ${v.missing} passi.',
-    (v) => 'Un giro dopo cena? Sono ${v.missing} passi, ho già fatto i conti.',
+    (v) => 'Dopo cena si cammina benissimo. Ancora ${v.missing} passi.',
     (v) => 'Sto diventando giallo. Non è un modo di dire.',
     (v) => 'Ultima chiamata! ${v.missing} passi e la giornata è salva.',
   ],
@@ -116,12 +121,67 @@ final Map<Mood, List<_Line>> _lines = {
   ],
 };
 
+// The open day, by how far along it is. "A walk round the block" only
+// when it really is one.
+
+final List<_Line> _quasi = [
+  (v) => '${v.missing} passi. Praticamente un giro dell’isolato.',
+  (v) => 'Ancora ${v.missing} passi e tiro fuori i coriandoli!',
+  (v) => '${v.missing} passi. Una telefonata camminando e via.',
+  (v) => 'Quasi! ${v.missing} passi e il pezzo di oggi è tuo.',
+  (v) => 'Sento odore di festa. Mancano ${v.missing} passi.',
+  (v) => 'Ultimo tratto! ${v.missing} passi e chiudiamo.',
+  (v) => 'Ho già preparato i coriandoli. Mancano ${v.missing} passi.',
+  (v) => 'Ci siamo quasi. ${v.missing} passi, li fai senza accorgertene.',
+];
+
+final List<_Line> _meta = [
+  (v) => 'Metà fatta! Ne mancano ${v.missing}. L’altra metà è uguale, giuro.',
+  (v) => 'Mancano ${v.missing} passi. Li ho contati due volte.',
+  (v) => 'Io tengo il conto, tu cammina. Ancora ${v.missing}.',
+  (v) => 'Bel ritmo! ${v.missing} passi e l’isola si allarga.',
+  (v) => 'Siamo a buon punto. ${v.missing} passi, un pezzo alla volta.',
+  (v) => 'Basta una delle tre. Per i passi ne mancano ${v.missing}.',
+  (v) => 'Andiamo bene! Ancora ${v.missing} e mi metto a ballare.',
+  (v) => 'Più di metà strada alle spalle. Ancora ${v.missing} passi.',
+];
+
+final List<_Line> _inizio = [
+  (v) => 'Si comincia! ${v.missing} passi. Uno alla volta, come le scale.',
+  (v) => 'Il ${v.next} non si fa da solo. ${v.missing} passi da qui.',
+  (v) => 'Mancano ${v.missing} passi. La giornata è lunga, siamo in tempo.',
+  (v) => 'Passi, palestra o bici? Per i passi ne servono ancora ${v.missing}.',
+  (v) => 'L’isola aspetta. ${v.missing} passi e arriva il pezzo nuovo!',
+  (v) => 'Partenza tranquilla. Ci sta. Ancora ${v.missing} passi.',
+  (v) => 'Primi passi fatti. Ne mancano ${v.missing}, ma chi li conta. Io.',
+  (v) => 'Riscaldamento finito. ${v.missing} passi e la giornata è nostra.',
+];
+
+final List<_Line> _indietro = [
+  (v) => 'Sono le ${v.hour}. Siamo un po’ indietro: ${v.missing} passi.',
+  (v) => 'Non per mettere fretta, ma la giornata corre. Ancora ${v.missing}.',
+  (v) => 'Io non mi preoccupo. Un pochino sì. Mancano ${v.missing} passi.',
+  (v) => 'Un giro adesso e recuperiamo. Mancano ${v.missing} passi.',
+  (v) => 'Sto ingiallendo un po’. ${v.missing} passi e torno verde.',
+  (v) => 'Il divano è comodo, lo so. Ma mancano ${v.missing} passi.',
+  (v) => 'La giornata scappa. Rincorriamola: ${v.missing} passi.',
+  (v) => 'Mi sto innervosendo. Poco. ${v.missing} passi e passa tutto.',
+];
+
+List<_Line> _attesa(BrunoVars v) => v.progress >= .7
+    ? _quasi
+    : v.worry > .5
+        ? _indietro
+        : v.progress >= .35
+            ? _meta
+            : _inizio;
+
 /// Bruno's line for [mood] on [day] (any running day number).
 String brunoLine(Mood mood, int day, BrunoVars v) {
   if (mood == Mood.festa && v.wonder != null) {
     return 'GIORNO ${v.days}! In negozio c’è ${v.wonder}. Vai a vederla, io ti aspetto qui.';
   }
-  final list = _lines[mood]!;
+  final list = mood == Mood.attesa ? _attesa(v) : _lines[mood]!;
   final i = ((day % list.length) * 3) % list.length;
   return list[i](v);
 }

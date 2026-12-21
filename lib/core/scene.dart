@@ -13,14 +13,21 @@ const sceneYellow = Color(0xFFAF9913);
 const sceneOrange = Color(0xFFB85D14);
 const sceneRed = Color(0xFFC11B15);
 
-/// [hour] with minutes as a fraction (16.5 is 16:30).
-Color sceneColor(Mood mood, double hour) => switch (mood) {
+/// Where the day should be by [hour]: nothing at 10, all of it at 20.
+double expectedProgress(double hour) => ((hour - 10) / 10).clamp(0.0, 1.0);
+
+/// How far behind the day is, from 0 (on time or ahead) to 1 (60% of the
+/// day behind or more). Steps and clock together: 3.000 steps are fine at 11,
+/// late at 18.
+double worryOf(double progress, double hour) =>
+    ((expectedProgress(hour) - progress) / .6).clamp(0.0, 1.0);
+
+/// [worry] from [worryOf]: in the open day the colour follows it.
+Color sceneColor(Mood mood, {double worry = 0}) => switch (mood) {
       Mood.festa || Mood.ritorno || Mood.carica => sceneGreen,
-      Mood.attesa => hour < 16
-          ? sceneGreen
-          : hour < 17
-              ? Color.lerp(sceneGreen, sceneLime, hour - 16)!
-              : Color.lerp(sceneLime, sceneYellow, ((hour - 17) / 3).clamp(0.0, 1.0))!,
+      Mood.attesa => worry < .5
+          ? Color.lerp(sceneGreen, sceneLime, worry * 2)!
+          : Color.lerp(sceneLime, sceneYellow, (worry - .5) * 2)!,
       Mood.promemoria => sceneYellow,
       Mood.ieri || Mood.congelato => sceneOrange,
       Mood.dramma || Mood.nascosta => sceneRed,
@@ -29,10 +36,10 @@ Color sceneColor(Mood mood, double hour) => switch (mood) {
 /// Seconds for one turn of the rays; 0 means still. The screen has the
 /// energy of the day: fast at the party, slow in the morning, still from
 /// the yellow on.
-double raysTurn(Mood mood, double hour) => switch (mood) {
+double raysTurn(Mood mood, {double worry = 0}) => switch (mood) {
       Mood.festa || Mood.ritorno => 12,
       Mood.carica => 40,
-      Mood.attesa => hour < 17 ? 40 : 0,
+      Mood.attesa => worry < .5 ? 40 : 0,
       _ => 0,
     };
 

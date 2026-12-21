@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../art/bruno.dart';
 import '../core/activity.dart';
 import '../core/economy.dart';
+import '../core/scene.dart' show worryOf;
 import 'bruno_lines.dart';
 
 class Placed {
@@ -28,8 +29,11 @@ enum RewardStep { day, coins, chest, mile, name, widget }
 enum Mood { festa, carica, attesa, promemoria, ieri, dramma, nascosta, congelato, ritorno }
 
 class BrunoState {
-  const BrunoState(this.mood, this.pose, this.fade, this.line);
+  const BrunoState(this.mood, this.pose, this.fade, this.line, {this.worry = 0});
   final Mood mood;
+
+  /// In the open day: how far behind the clock the progress is (0 to 1).
+  final double worry;
   final BrunoPose pose;
   final double fade;
   final String line;
@@ -155,8 +159,16 @@ class AppModel extends ChangeNotifier {
 
   BrunoState get bruno {
     final n = totalDays;
+    final worry = worryOf(progress, hour.toDouble());
     final vars = BrunoVars(
-        days: n, next: n + 1, idle: idle, missing: fmtInt(stepsMissing), wonder: _wonderToday(n));
+        days: n,
+        next: n + 1,
+        idle: idle,
+        missing: fmtInt(stepsMissing),
+        wonder: _wonderToday(n),
+        progress: progress,
+        worry: worry,
+        hour: hour);
     String say(Mood mood) => brunoLine(mood, dayIndex, vars);
     if (todayCounted && cameBack) return BrunoState(Mood.ritorno, BrunoPose.esulta, 0, say(Mood.ritorno));
     if (todayCounted) return BrunoState(Mood.festa, BrunoPose.esulta, 0, say(Mood.festa));
@@ -166,7 +178,15 @@ class AppModel extends ChangeNotifier {
     if (frozeYesterday && hour < 20) return BrunoState(Mood.congelato, BrunoPose.felice, .3, say(Mood.congelato));
     if (hour >= 20) return BrunoState(Mood.promemoria, BrunoPose.deluso, .6, say(Mood.promemoria));
     if (hour >= 12 || steps > 0 || gymMin > 0 || bikeMin > 0) {
-      return BrunoState(Mood.attesa, BrunoPose.felice, .3, say(Mood.attesa));
+      // the mood follows the steps against the clock
+      final (pose, fade) = progress >= .7 && worry < .2
+          ? (BrunoPose.esulta, 0.0)
+          : worry < .2
+              ? (BrunoPose.felice, 0.0)
+              : worry < .55
+                  ? (BrunoPose.felice, .3)
+                  : (BrunoPose.deluso, .45);
+      return BrunoState(Mood.attesa, pose, fade, say(Mood.attesa), worry: worry);
     }
     return BrunoState(Mood.carica, BrunoPose.felice, 0, say(Mood.carica));
   }
@@ -176,7 +196,12 @@ class AppModel extends ChangeNotifier {
   String lineFor(Mood mood, {int ahead = 0, int? idleDays}) {
     final n = totalDays;
     final vars = BrunoVars(
-        days: n, next: n + 1, idle: idleDays ?? idle, missing: fmtInt(ahead == 0 ? stepsMissing : stepsGoal));
+        days: n,
+        next: n + 1,
+        idle: idleDays ?? idle,
+        missing: fmtInt(ahead == 0 ? stepsMissing : stepsGoal),
+        progress: ahead == 0 ? progress : 0,
+        hour: hour);
     return brunoLine(mood, dayIndex + ahead, vars);
   }
 

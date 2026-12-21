@@ -72,10 +72,31 @@ void main() {
         b.onFix(at(8, m), 5, Motion.cycling); // 18 km/h
       }
       b.onFix(at(8, 11), 1, Motion.cycling); // semaforo
+      // second ride: the phone says "cycling" only halfway, the first
+      // half counts too
       for (var m = 30; m <= 40; m++) {
-        b.onFix(at(8, m), 4.5, Motion.unknown);
+        b.onFix(at(8, m), 4.5, m == 36 ? Motion.cycling : Motion.unknown);
       }
       expect(b.minutes, 20);
+    });
+
+    test('in macchina in città non conta, anche sotto i 45 km/h', () {
+      final b = BikeTracker();
+      // never "cycling": nothing counts
+      for (var m = 0; m <= 30; m++) {
+        b.onFix(at(9, m), 7, Motion.unknown); // 25 km/h
+      }
+      expect(b.minutes, 0);
+      // "vehicle" comes late: the ride is thrown away even if "cycling" follows
+      for (var m = 40; m <= 60; m++) {
+        b.onFix(at(9, m), 6, m == 50 ? Motion.vehicle : m == 55 ? Motion.cycling : Motion.unknown);
+      }
+      expect(b.minutes, 0);
+      // a burst no bike keeps up
+      for (var m = 70; m <= 90; m++) {
+        b.onFix(at(9, m), m == 80 ? 12 : 6, m == 85 ? Motion.cycling : Motion.unknown);
+      }
+      expect(b.minutes, 0);
     });
 
     test('troppo piano, in auto o in treno non conta', () {

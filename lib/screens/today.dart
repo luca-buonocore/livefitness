@@ -22,8 +22,7 @@ class TodayScreen extends StatelessWidget {
     final m = AppScope.of(context);
     final b = m.bruno;
     final now = m.clock();
-    final hourF = now.hour + now.minute / 60;
-    final color = sceneColor(b.mood, hourF);
+    final color = sceneColor(b.mood, worry: b.worry);
     final toMidnight = 24 * 60 - (now.hour * 60 + now.minute);
     final nw = nextWonder(m.totalDays);
     final islandLine = m.hidden
@@ -52,7 +51,7 @@ class TodayScreen extends StatelessWidget {
                   fade: b.fade,
                   line: b.line,
                   color: color,
-                  turn: raysTurn(b.mood, hourF),
+                  turn: raysTurn(b.mood, worry: b.worry),
                   tag: ringTag(b.mood, progress: m.progress, minutesToMidnight: toMidnight),
                 ),
                 Padding(
@@ -246,18 +245,27 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
             padding: const EdgeInsets.fromLTRB(18, 8, 6, 22),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Text('${m.totalDays}', style: white.copyWith(fontSize: 15)),
-                Text(' giorni', style: white.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
-                const SizedBox(width: 12),
-                Container(
-                  color: LF.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  child: Text('×${formatMult(multiplier(m.streak))}',
-                      style: TextStyle(
-                          fontFamily: LF.font, fontSize: 12, fontWeight: FontWeight.w800, color: widget.color)),
+                // the streak in front: the total is the big number below
+                Semantics(
+                  label: 'Serie di ${m.streak} ${m.streak == 1 ? 'giorno' : 'giorni'}, moltiplicatore ${formatMult(multiplier(m.streak))}',
+                  excludeSemantics: true,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    CustomPaint(size: const Size(20, 22), painter: _Kettlebell()),
+                    const SizedBox(width: 6),
+                    Text('${m.streak}', style: white.copyWith(fontSize: 24, height: 1)),
+                    const SizedBox(width: 5),
+                    Text(m.streak == 1 ? 'giorno\ndi fila' : 'giorni\ndi fila',
+                        style: white.copyWith(fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
+                    const SizedBox(width: 10),
+                    Container(
+                      color: LF.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text('×${formatMult(multiplier(m.streak))}',
+                          style: TextStyle(
+                              fontFamily: LF.font, fontSize: 14, fontWeight: FontWeight.w800, color: widget.color)),
+                    ),
+                  ]),
                 ),
-                const SizedBox(width: 6),
-                Text('${m.streak} di fila', style: white.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
                 const Spacer(),
                 const Icon(Icons.ac_unit, size: 16, color: LF.white),
                 const SizedBox(width: 3),
@@ -324,27 +332,23 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                     final p = m.progress * Curves.easeOut.transform(fill.value);
                     final glow =
                         widget.mood == Mood.promemoria ? .65 + .35 * (math.sin(beat.value * 2 * math.pi) + 1) / 2 : 1.0;
-                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (widget.tag != null)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 6),
-                            color: widget.mood == Mood.attesa ? LF.star : LF.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            child: Text(widget.tag!,
-                                style: TextStyle(
-                                    fontFamily: LF.font,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: .5,
-                                    color: widget.mood == Mood.attesa ? LF.ink : widget.color)),
-                          ),
+                    return Row(children: [
+                      Expanded(
+                        child: Opacity(
+                          opacity: glow,
+                          child: ProgressBar(value: p, height: 10, color: LF.white, track: const Color(0x4DFFFFFF)),
                         ),
-                      Opacity(
-                        opacity: glow,
-                        child: ProgressBar(value: p, height: 10, color: LF.white, track: const Color(0x4DFFFFFF)),
                       ),
+                      if (widget.tag != null) ...[
+                        const SizedBox(width: 10),
+                        Text(widget.tag!,
+                            style: const TextStyle(
+                                fontFamily: LF.font,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .5,
+                                color: LF.white)),
+                      ],
                     ]);
                   },
                 ),
@@ -355,6 +359,33 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// The streak's symbol: a kettlebell, flat and white like the rest of the stage.
+class _Kettlebell extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final white = Paint()..color = LF.white;
+    // the arched handle, wider than a padlock's
+    canvas.drawPath(
+        Path()
+          ..moveTo(w * .3, h * .5)
+          ..cubicTo(w * .02, h * .26, w * .1, h * .04, w * .5, h * .04)
+          ..cubicTo(w * .9, h * .04, w * .98, h * .26, w * .7, h * .5),
+        Paint()
+          ..color = LF.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * .14);
+    // round body on a flat base
+    canvas.drawCircle(Offset(w * .5, h * .64), w * .4, white);
+    canvas.drawRect(Rect.fromLTWH(w * .26, h * .86, w * .48, h * .14), white);
+    // the window, as on the plates
+    canvas.drawCircle(Offset(w * .5, h * .66), w * .12, Paint()..color = const Color(0x40000000));
+  }
+
+  @override
+  bool shouldRepaint(_Kettlebell old) => false;
 }
 
 /// Bruno's comic bubble, with the tail pointing down at him.
