@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -10,7 +11,22 @@ import '../state/app_model.dart';
 /// Sends the day to the home screen widget (Android) and to the home and
 /// lock screen widgets (iOS, through the shared app group).
 class WidgetSync {
-  static const appGroup = 'group.com.live.livefitness';
+  /// The container shared with the iOS widget. SideStore and AltStore
+  /// rename it when they sign the app: the app asks iOS for the real name.
+  static String appGroup = 'group.com.live.livefitness';
+  static bool _groupResolved = false;
+
+  static Future<String> resolveGroup() async {
+    if (_groupResolved || !Platform.isIOS) return appGroup;
+    try {
+      final g = await const MethodChannel('livefitness/app_group').invokeMethod<String>('id');
+      if (g != null && g.isNotEmpty) appGroup = g;
+    } catch (e) {
+      debugPrint('app group: $e');
+    }
+    _groupResolved = true;
+    return appGroup;
+  }
   static const androidName = 'LiveFitnessWidgetProvider';
   static const iosName = 'LiveFitnessWidget';
 
@@ -19,7 +35,7 @@ class WidgetSync {
   static Future<void> update(AppModel m) async {
     if (!(Platform.isAndroid || Platform.isIOS)) return;
     try {
-      if (Platform.isIOS) await HomeWidget.setAppGroupId(appGroup);
+      if (Platform.isIOS) await HomeWidget.setAppGroupId(await resolveGroup());
       final b = m.bruno;
       final progress = m.todayCounted
           ? 'Giornata fatta'

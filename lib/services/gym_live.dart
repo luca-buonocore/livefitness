@@ -22,7 +22,7 @@ class GymLive {
     if (!Platform.isIOS) return false;
     if (_ready) return true;
     try {
-      await _plugin.init(appGroupId: WidgetSync.appGroup, requestAndroidNotificationPermission: false);
+      await _plugin.init(appGroupId: await WidgetSync.resolveGroup(), requestAndroidNotificationPermission: false);
       _ready = await _plugin.areActivitiesEnabled();
     } catch (e) {
       debugPrint('live activity: $e');

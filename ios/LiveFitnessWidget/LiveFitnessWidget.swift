@@ -4,7 +4,17 @@ import SwiftUI
 import WidgetKit
 
 // The app writes these values through home_widget into the shared app group.
-private let group = "group.com.live.livefitness"
+/// The shared container with the app. SideStore and AltStore re-sign it
+/// under a new name (the original plus the team ID) and write that name in
+/// ALTAppGroups in Info.plist: look there first, in the widget and in the app.
+private let group: String = {
+  let base = "group.com.live.livefitness"
+  func pick(_ b: Bundle?) -> String? {
+    (b?.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.first { $0.hasPrefix(base) }
+  }
+  let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+  return pick(Bundle.main) ?? pick(Bundle(url: app)) ?? base
+}()
 private let green = Color(red: 15 / 255, green: 138 / 255, blue: 79 / 255)
 private let ink = Color(red: 14 / 255, green: 14 / 255, blue: 14 / 255)
 
