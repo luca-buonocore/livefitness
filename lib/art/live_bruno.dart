@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../services/sounds.dart';
 import 'bruno.dart';
 
-/// Bruno alive: he breathes, looks around now and then, jumps when touched.
-/// Exhausted he breathes slower and does not look around.
+/// Bruno alive. At rest he moves the way he feels: at the party he bounces,
+/// happy he blinks, looks around and waves, waiting he gets fidgety, sad he
+/// droops and sighs, exhausted he can barely keep his eyes open. Touched,
+/// he reacts, never twice the same way in a row.
 class LiveBruno extends StatefulWidget {
   const LiveBruno({super.key, required this.pose, this.fade = 0, this.size = 160});
   final BrunoPose pose;
@@ -19,7 +21,7 @@ class LiveBruno extends StatefulWidget {
 class _LiveBrunoState extends State<LiveBruno> with TickerProviderStateMixin {
   late final AnimationController breath = AnimationController(vsync: this, duration: _breathFor(widget.pose))
     ..repeat();
-  late final AnimationController look = AnimationController(vsync: this, duration: const Duration(seconds: 7))
+  late final AnimationController look = AnimationController(vsync: this, duration: const Duration(seconds: 9))
     ..repeat();
   late final AnimationController jump = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
 
@@ -123,49 +125,107 @@ class _LiveBrunoState extends State<LiveBruno> with TickerProviderStateMixin {
     }
   }
 
+  _Mood get _mood => switch (widget.pose) {
+        BrunoPose.esulta => _Mood.party,
+        BrunoPose.esausto => _Mood.tired,
+        BrunoPose.deluso || BrunoPose.offeso => _Mood.sad,
+        _ => widget.fade >= .2 ? _Mood.waiting : _Mood.happy,
+      };
+
+  /// A bump that rises and falls inside [a]..[b] of the loop.
+  static double _bump(double t, double a, double b) =>
+      t < a || t > b ? 0 : math.sin((t - a) / (b - a) * math.pi);
+
+  /// The idle loop of each mood: offset, scale, rotation and eyelids
+  /// (0 open, 1 shut).
+  static (double dx, double dy, double sx, double sy, double rot, double lid) _idle(
+      _Mood m, double breath, double t) {
+    final b = math.sin(breath * 2 * math.pi);
+    switch (m) {
+      case _Mood.party:
+        // bouncing on the spot, two little hops then a big one
+        final hop = _bump(t, .0, .12) * .05 + _bump(t, .2, .32) * .05 + _bump(t, .45, .65) * .14;
+        final land = _bump(t, .65, .72) * .06;
+        return (math.sin(t * 4 * math.pi) * .01, -hop, 1 + land, 1 - land + b * .02, math.sin(t * 4 * math.pi) * .04, 0);
+      case _Mood.happy:
+        // breathing, a look to each side, a blink or two, a small wave
+        final glance = _bump(t, .1, .18) - _bump(t, .55, .63);
+        final blink = math.max(_bump(t, .3, .33), _bump(t, .8, .83));
+        final wave = math.sin(t * 2 * math.pi * 6) * _bump(t, .4, .52) * .05;
+        return (glance * .03, 0, 1 - b * .012, 1 + b * .025, glance * .05 + wave, blink);
+      case _Mood.waiting:
+        // fidgety: bobs on the feet, looks around more often
+        final bob = (_bump(t, .2, .26) + _bump(t, .28, .34)) * .025;
+        final glance = _bump(t, .05, .12) - _bump(t, .4, .47) + _bump(t, .7, .77);
+        final blink = math.max(_bump(t, .5, .53), _bump(t, .9, .93));
+        return (glance * .035, -bob, 1 - b * .012, 1 + b * .02, glance * .06, blink);
+      case _Mood.sad:
+        // head down, slow sway, eyelids heavy, a sigh now and then
+        final sigh = _bump(t, .6, .8);
+        final sway = math.sin(t * 2 * math.pi) * .02;
+        final blink = _bump(t, .25, .3);
+        return (sway * .5, sigh * .02, 1 + sigh * .03, .985 + b * .012 - sigh * .05, -.05 + sway, .25 + blink * .75);
+      case _Mood.tired:
+        // slumped, slow, eyes half shut and closing, a heavy sigh
+        final doze = _bump(t, .35, .6);
+        final sigh = _bump(t, .75, .95);
+        return (0, .02 + sigh * .02, 1.02 + sigh * .03, .96 + b * .01 - sigh * .05, .07 * math.sin(t * 2 * math.pi) - .06, .5 + doze * .45);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tired = widget.pose == BrunoPose.esausto;
     final size = widget.size;
+    final mood = _mood;
+    // the eyelid has the body's own shading (stops c10, c7, c2 of the art)
+    final lidColors = [
+      shiftRedColor(const Color(0xFF9BF7C6), widget.fade),
+      shiftRedColor(const Color(0xFF34D67F), widget.fade),
+      shiftRedColor(const Color(0xFF118048), widget.fade),
+    ];
+    final lidEdge = shiftRedColor(const Color(0xFF0E3B24), widget.fade);
     return GestureDetector(
       onTap: _tap,
       child: AnimatedBuilder(
         animation: Listenable.merge([breath, look, jump]),
         builder: (_, child) {
-          final b = math.sin(breath.value * 2 * math.pi);
-          final bsy = 1 + b * (tired ? .012 : .025);
-          final bsx = 1 - b * (tired ? .006 : .012);
-          // a short glance to one side, then the other, then still
-          final t = look.value;
-          final glance = tired || jump.isAnimating
-              ? 0.0
-              : t < .08
-                  ? math.sin(t / .08 * math.pi)
-                  : (t > .5 && t < .58)
-                      ? -math.sin((t - .5) / .08 * math.pi)
-                      : 0.0;
+          final acting = jump.isAnimating;
+          final (ix, iy, isx, isy, irot, ilid) = _idle(mood, breath.value, look.value);
           final j = jump.value;
           final (dx, dy, sx, sy, rot) = _pose(act, j);
-          // the sigh leaves a small puff of air
+          // during a reaction the idle loop steps aside, except breathing
+          final k = acting ? .25 : 1.0;
+          var lid = acting ? (act == _Act.sigh ? (j > .45 && j < .8 ? .7 : .3) : 0.0) : ilid;
+          if (mood == _Mood.party) lid = 0;
           final puff = act == _Act.sigh && j > .45 && j < .9 ? (j - .45) / .45 : null;
+          final tiredPuff = !acting && mood == _Mood.tired && look.value > .8 && look.value < .97
+              ? (look.value - .8) / .17
+              : null;
+          final p = puff ?? tiredPuff;
           return Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
             Transform.translate(
-              offset: Offset((glance * .03 + dx) * size, dy * size),
+              offset: Offset((ix * k + dx) * size, (iy * k + dy) * size),
               child: Transform(
-                alignment: act == _Act.spin ? Alignment.center : Alignment.bottomCenter,
-                transform: Matrix4.diagonal3Values(bsx * sx, bsy * sy, 1)..rotateZ(glance * .05 + rot),
-                child: child,
+                alignment: act == _Act.spin && acting ? Alignment.center : Alignment.bottomCenter,
+                transform: Matrix4.diagonal3Values(
+                    (1 + (isx - 1) * k) * sx, (1 + (isy - 1) * k) * sy, 1)
+                  ..rotateZ(irot * k + rot),
+                child: Stack(children: [
+                  child!,
+                  if (lid > .02)
+                    Positioned.fill(child: CustomPaint(painter: _Lids(lid, lidColors, lidEdge))),
+                ]),
               ),
             ),
-            if (puff != null)
+            if (p != null)
               Positioned(
-                left: size * (.62 + puff * .18),
-                top: size * (.5 - puff * .12),
+                left: size * (.62 + p * .18),
+                top: size * (.5 - p * .12),
                 child: Opacity(
-                  opacity: (1 - puff) * .8,
+                  opacity: (1 - p) * .8,
                   child: Container(
-                    width: size * (.06 + puff * .08),
-                    height: size * (.06 + puff * .08),
+                    width: size * (.06 + p * .08),
+                    height: size * (.06 + p * .08),
                     decoration: const BoxDecoration(color: Color(0xE6FFFFFF), shape: BoxShape.circle),
                   ),
                 ),
@@ -176,6 +236,48 @@ class _LiveBrunoState extends State<LiveBruno> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+enum _Mood { party, happy, waiting, sad, tired }
+
+/// Eyelids coming down over both eyes, in the 200×200 space of the art.
+class _Lids extends CustomPainter {
+  _Lids(this.closed, this.colors, this.edge);
+  final double closed;
+  final List<Color> colors;
+  final Color edge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 200;
+    canvas.save();
+    canvas.scale(k);
+    // the body's radial gradient: centre at 36% 28% of its box, radius 78%
+    final body = Paint()
+      ..shader = RadialGradient(colors: colors, stops: const [0, .42, 1])
+          .createShader(Rect.fromCircle(center: const Offset(82.6, 96.7), radius: 96.7));
+    for (final cx in [75.0, 125.0]) {
+      final eye = Rect.fromCenter(center: Offset(cx, 110), width: 38, height: 46);
+      final lidY = eye.top + eye.height * closed.clamp(0.0, 1.0);
+      canvas.save();
+      canvas.clipPath(Path()..addOval(eye));
+      canvas.drawRect(Rect.fromLTRB(eye.left - 1, eye.top - 1, eye.right + 1, lidY), body);
+      canvas.restore();
+      // the lid's edge, a soft curve
+      final half = math.sqrt(math.max(0, 1 - math.pow((lidY - 110) / 23, 2))) * 19;
+      if (half > 1) {
+        canvas.drawLine(Offset(cx - half, lidY), Offset(cx + half, lidY),
+            Paint()
+              ..color = edge
+              ..strokeWidth = 3
+              ..strokeCap = StrokeCap.round);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Lids old) => old.closed != closed || old.colors.first != colors.first;
 }
 
 enum _Act { hop, spin, wiggle, boing, doubleHop, sigh, shrug, droop }

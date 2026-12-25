@@ -1,9 +1,11 @@
+import CoreMotion
 import Flutter
 import UIKit
 import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  let pedometer = CMPedometer()
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -23,6 +25,15 @@ import UserNotifications
           let base = "group.com.live.livefitness"
           let groups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]
           result(groups?.first { $0.hasPrefix(base) } ?? base)
+        }
+      // today's steps from midnight, as the widget reads them
+      FlutterMethodChannel(name: "livefitness/steps", binaryMessenger: r.messenger())
+        .setMethodCallHandler { [weak self] _, result in
+          guard CMPedometer.isStepCountingAvailable() else { return result(nil) }
+          let now = Date()
+          self?.pedometer.queryPedometerData(from: Calendar.current.startOfDay(for: now), to: now) { data, _ in
+            DispatchQueue.main.async { result(data?.numberOfSteps.intValue) }
+          }
         }
     }
   }

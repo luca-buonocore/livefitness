@@ -138,11 +138,16 @@ enum GymEvent { none, entered, left }
 
 /// Measures one visit at a time. The day's gym minutes are the longest
 /// visit, because 40 minutes means 40 minutes in the same gym.
+///
+/// The phone sends a position only when it moves (on iPhone, 15 m), and in
+/// a gym you hardly move: silence after a fix inside means "still inside".
+/// So every moment since the last fix inside counts, up to the first fix
+/// outside, which is when you started walking away.
 class GymTracker {
   GymTracker({this.day = ''});
 
-  /// A gap between fixes longer than this is not counted as time inside.
-  static const maxGap = Duration(minutes: 6);
+  /// Silence longer than this is not counted (phone off, app killed).
+  static const maxStill = Duration(hours: 3);
 
   /// Outside for this long ends the visit (GPS drifts indoors).
   static const leaveAfter = Duration(minutes: 5);
@@ -152,6 +157,9 @@ class GymTracker {
   String gymName = '';
   DateTime? lastInside;
   DateTime? lastFix;
+
+  /// Counted up to here; the first fix outside of a run of them.
+  DateTime? anchor, outSince;
   int visitSec = 0;
   int bestSec = 0;
 
@@ -159,35 +167,61 @@ class GymTracker {
   int get visitMinutes => visitSec ~/ 60;
   bool get inside => gymId != null;
 
-  GymEvent onFix(DateTime t, Gym? here) {
+  void _newDay(DateTime t) {
     final k = dayKey(t);
-    if (k != day) {
-      day = k;
-      bestSec = 0;
-      visitSec = 0;
-      if (gymId != null) lastInside = t; // a visit across midnight starts again from 0
+    if (k == day) return;
+    day = k;
+    bestSec = 0;
+    visitSec = 0;
+    if (gymId != null) anchor = t; // a visit across midnight starts again from 0
+  }
+
+  void _credit(DateTime t) {
+    final a = anchor;
+    if (a != null) {
+      final gap = t.difference(a);
+      if (gap > Duration.zero) visitSec += gap > maxStill ? 0 : gap.inSeconds;
     }
+    anchor = t;
+    bestSec = math.max(bestSec, visitSec);
+  }
+
+  GymEvent onFix(DateTime t, Gym? here) {
+    _newDay(t);
     var ev = GymEvent.none;
     if (here != null) {
       if (gymId != here.id) {
         gymId = here.id;
         gymName = here.name;
         visitSec = 0;
-        lastInside = t;
+        anchor = t;
         ev = GymEvent.entered;
-      } else if (lastInside != null) {
-        final gap = t.difference(lastInside!);
-        if (gap > Duration.zero && gap <= maxGap) visitSec += gap.inSeconds;
-        lastInside = t;
+      } else {
+        // back inside after a drift outside: that time was inside too
+        _credit(t);
       }
-      bestSec = math.max(bestSec, visitSec);
-    } else if (gymId != null && lastInside != null && t.difference(lastInside!) >= leaveAfter) {
-      gymId = null;
-      visitSec = 0;
-      ev = GymEvent.left;
+      lastInside = t;
+      outSince = null;
+    } else if (gymId != null) {
+      if (outSince == null) {
+        _credit(t); // still until now, walking away from here
+        outSince = t;
+      } else if (t.difference(outSince!) >= leaveAfter) {
+        gymId = null;
+        visitSec = 0;
+        anchor = null;
+        outSince = null;
+        ev = GymEvent.left;
+      }
     }
     lastFix = t;
     return ev;
+  }
+
+  /// No new position: the phone has not moved, so still inside.
+  void onStill(DateTime t) {
+    _newDay(t);
+    if (gymId != null && outSince == null) _credit(t);
   }
 
   Map<String, dynamic> toJson() => {
@@ -195,6 +229,8 @@ class GymTracker {
         'gym': gymId,
         'name': gymName,
         'in': lastInside?.toIso8601String(),
+        'anchor': anchor?.toIso8601String(),
+        'out': outSince?.toIso8601String(),
         'visit': visitSec,
         'best': bestSec,
       };
@@ -205,6 +241,10 @@ class GymTracker {
     g.gymName = j['name'] as String? ?? '';
     final s = j['in'] as String?;
     g.lastInside = s == null ? null : DateTime.tryParse(s);
+    final an = j['anchor'] as String?;
+    g.anchor = an == null ? g.lastInside : DateTime.tryParse(an);
+    final out = j['out'] as String?;
+    g.outSince = out == null ? null : DateTime.tryParse(out);
     g.visitSec = (j['visit'] as num?)?.toInt() ?? 0;
     g.bestSec = (j['best'] as num?)?.toInt() ?? 0;
     return g;

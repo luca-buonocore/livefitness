@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_activity_recognition/flutter_activity_recognition.dart' as ar;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -68,9 +70,9 @@ class Tracker {
   /// new fix arrives, and keeps the status fresh.
   Future<void> tick() async {
     final now = DateTime.now();
-    if (_gym.inside && _gym.lastInside != null && now.difference(_gym.lastInside!) > GymTracker.leaveAfter) {
-      _gym.onFix(now, null);
-    }
+    // no new position since the last one: the phone has not moved, still
+    // in the gym (leaving sends positions, and those decide)
+    _gym.onStill(now);
     await _publish(now);
   }
 
@@ -153,9 +155,25 @@ class Tracker {
     return c.gyms;
   }
 
+  /// iPhone: steps from midnight straight from the motion chip, the same
+  /// number the widget reads. The step stream only counts from the first
+  /// reading of the day, so it misses the morning before the app woke up.
+  static const _stepsChannel = MethodChannel('livefitness/steps');
+
+  Future<int> _iosStepsToday() async {
+    if (!Platform.isIOS) return 0;
+    try {
+      return await _stepsChannel.invokeMethod<int>('today') ?? 0;
+    } catch (e) {
+      debugPrint('steps today: $e');
+      return 0;
+    }
+  }
+
   Future<void> _publish(DateTime now) async {
     final day = dayKey(now);
-    final stepsToday = _steps.day == day ? _steps.carried + (_steps.last - _steps.base) : 0;
+    final counted = _steps.day == day ? _steps.carried + (_steps.last - _steps.base) : 0;
+    final stepsToday = math.max(counted, await _iosStepsToday());
     await store.reload();
     final r = await store.saveReading(DayReading(day,
         steps: stepsToday,

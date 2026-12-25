@@ -20,23 +20,46 @@ void main() {
       g.onFix(at(18, 0), gym);
       g.onFix(at(18, 1), gym);
       g.onFix(at(18, 3), null);
-      expect(g.minutes, 1);
+      g.onFix(at(18, 9), null);
+      expect(g.inside, isFalse);
+      expect(g.minutes, 3);
+    });
+
+    test('fermo in palestra senza posizioni nuove: conta tutto', () {
+      // the iPhone sends nothing while you stand still: only the minute
+      // check, then the first position outside when you walk away
+      final g = GymTracker();
+      g.onFix(at(18, 0), gym);
+      for (var m = 1; m <= 44; m++) {
+        g.onStill(at(18, m));
+      }
+      expect(g.inside, isTrue, reason: 'nessuna posizione fuori: ancora dentro');
+      g.onFix(at(18, 45), null); // walking out
+      expect(g.minutes, 45);
+      g.onFix(at(18, 51), null);
+      expect(g.inside, isFalse);
+      expect(g.minutes, 45);
+    });
+
+    test('anche senza il controllo al minuto, il silenzio tra due posizioni conta', () {
+      final g = GymTracker();
+      g.onFix(at(18, 0), gym);
+      g.onFix(at(18, 50), null); // app asleep, first position on the way out
+      expect(g.minutes, 50);
     });
 
     test('il GPS che sbanda per poco non chiude la visita', () {
       final g = GymTracker();
-      g.onFix(at(18, 0), gym);
-      g.onFix(at(18, 20), gym); // gap troppo lungo: non conta
-      expect(g.minutes, 0);
-      for (var m = 22; m <= 40; m += 2) {
+      for (var m = 0; m <= 40; m += 2) {
         g.onFix(at(18, m), gym);
       }
       g.onFix(at(18, 42), null); // fuori 2 minuti: ancora dentro
+      g.onStill(at(18, 43)); // drifting: no time counted until back inside
       expect(g.inside, isTrue);
       for (var m = 44; m <= 64; m += 2) {
         g.onFix(at(18, m), gym);
       }
-      expect(g.minutes, 44);
+      expect(g.minutes, 64);
     });
 
     test('due visite brevi non si sommano', () {
@@ -44,11 +67,19 @@ void main() {
       for (var m = 0; m <= 20; m += 2) {
         g.onFix(at(9, m), gym);
       }
-      expect(g.onFix(at(9, 30), null), GymEvent.left);
+      g.onFix(at(9, 22), null);
+      expect(g.onFix(at(9, 28), null), GymEvent.left);
       for (var m = 0; m <= 20; m += 2) {
         g.onFix(at(19, m), gym);
       }
-      expect(g.minutes, 20);
+      expect(g.minutes, 22);
+    });
+
+    test('silenzio di ore non conta (telefono spento)', () {
+      final g = GymTracker();
+      g.onFix(at(8, 0), gym);
+      g.onFix(at(12, 0), gym);
+      expect(g.minutes, 0);
     });
 
     test('a mezzanotte si riparte da zero', () {
