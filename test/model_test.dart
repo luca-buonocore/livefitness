@@ -149,6 +149,28 @@ void main() {
     final lines = {for (var d = 0; d < 8; d++) (far..dayIndex = d).bruno.line};
     expect(lines.any((l) => l.contains('isolato')), isTrue);
   });
+
+  test('storico: ogni giorno chiuso tiene passi, palestra e bici', () {
+    final m = AppModel.memory();
+    var now = DateTime(2026, 12, 18, 10);
+    m.clock = () => now;
+    m.baseDate = DateTime(2026, 12, 18);
+    m.applyReading(DayReading(m.todayKey, steps: 3100, gymMin: 45));
+    now = DateTime(2026, 12, 19, 10);
+    m.syncClock(now: now);
+    expect(m.dayLog['2026-12-18'], [3100, 45, 0]);
+    // giorni passati presi dalle letture dei sensori, senza sovrascrivere
+    m.backfillDays({
+      '2026-12-17': DayReading('2026-12-17', steps: 5000, bikeMin: 22),
+      '2026-12-18': DayReading('2026-12-18', steps: 1),
+      '2026-12-19': DayReading('2026-12-19', steps: 900),
+    });
+    expect(m.dayLog['2026-12-17'], [5000, 0, 22]);
+    expect(m.dayLog['2026-12-18'], [3100, 45, 0]);
+    expect(m.dayLog.containsKey('2026-12-19'), isFalse);
+    final back = AppModel.memory()..restore(m.toJson());
+    expect(back.dayLog, m.dayLog);
+  });
 }
 
 void addSteps(AppModel m, int n) => m.applyReading(DayReading(m.todayKey, steps: m.steps + n));

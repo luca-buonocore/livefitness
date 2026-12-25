@@ -79,6 +79,9 @@ class AppModel extends ChangeNotifier {
   int plates = 0;
   List<String> history = []; // closed days: on, ice, off
 
+  /// What each closed day held: day key → [steps, gym minutes, bike minutes].
+  Map<String, List<int>> dayLog = {};
+
   // --- island
   List<Placed> placed = [];
   List<String> inventory = [];
@@ -287,6 +290,20 @@ class AppModel extends ChangeNotifier {
     _changed();
   }
 
+  /// Fills in past days the log does not have yet from the trackers'
+  /// readings (they keep three weeks): the history shows days from before
+  /// the log existed too.
+  void backfillDays(Map<String, DayReading> readings) {
+    var changed = false;
+    for (final r in readings.values) {
+      if (r.day.compareTo(todayKey) >= 0 || dayLog.containsKey(r.day)) continue;
+      if (r.steps == 0 && r.gymMin == 0 && r.bikeMin == 0) continue;
+      dayLog[r.day] = [r.steps, r.gymMin, r.bikeMin];
+      changed = true;
+    }
+    if (changed) _changed();
+  }
+
   /// For today and the next three days: how many days the user will have
   /// been stopped if nothing changes (freezes included). Drives Bruno's
   /// drama notifications.
@@ -368,6 +385,7 @@ class AppModel extends ChangeNotifier {
 
   void _closeDay() {
     cameBack = false;
+    if (steps > 0 || gymMin > 0 || bikeMin > 0) dayLog[todayKey] = [steps, gymMin, bikeMin];
     if (todayCounted) {
       history.add('on');
       frozeYesterday = false;
@@ -388,6 +406,12 @@ class AppModel extends ChangeNotifier {
       }
     }
     if (history.length > 5000) history = history.sublist(history.length - 5000);
+    if (dayLog.length > 5000) {
+      final keys = dayLog.keys.toList()..sort();
+      for (final k in keys.take(dayLog.length - 5000)) {
+        dayLog.remove(k);
+      }
+    }
     dayIndex += 1;
     steps = 0;
     gymMin = 0;
@@ -680,6 +704,7 @@ class AppModel extends ChangeNotifier {
         'backupOn': backupOn,
         'plates': plates,
         'history': history,
+        'dayLog': dayLog,
         'placed': placed.map((p) => p.toJson()).toList(),
         'inventory': inventory,
         'uid': uid,
@@ -726,6 +751,10 @@ class AppModel extends ChangeNotifier {
     backupOn = g('backupOn', false);
     plates = g('plates', 0);
     history = List<String>.from(g<List>('history', const []));
+    dayLog = {
+      for (final e in g<Map>('dayLog', const {}).entries)
+        e.key as String: [for (final v in e.value as List) (v as num).toInt()],
+    };
     placed = [for (final p in g<List>('placed', const [])) Placed.fromJson(Map<String, dynamic>.from(p as Map))];
     inventory = List<String>.from(g<List>('inventory', const []));
     uid = g('uid', 100);

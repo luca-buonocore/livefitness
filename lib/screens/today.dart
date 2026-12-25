@@ -599,7 +599,13 @@ class _Calendar extends StatelessWidget {
               aspectRatio: .85,
               child: Builder(builder: (_) {
                 final d = today.subtract(Duration(days: 6 - i));
-                return DayCell(day: d.day, status: days[i].isEmpty ? '' : days[i], label: _wd[d.weekday - 1]);
+                final cell = DayCell(day: d.day, status: days[i].isEmpty ? '' : days[i], label: _wd[d.weekday - 1]);
+                if (days[i].isEmpty) return cell;
+                return GestureDetector(
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => HistoryScreen(initialDay: d))),
+                  child: cell,
+                );
               }),
             ),
           ),

@@ -72,6 +72,7 @@ class AppSync with WidgetsBindingObserver {
       final all = store.readings();
       final wasCounted = model.todayCounted && model.todayKey == key;
       model.syncClock(now: now, readingFor: (d) => all[d]);
+      model.backfillDays(all);
 
       // the app is open and already celebrates: no "giornata fatta" push later
       final r = all[key];
